@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.12';
+  const VERSI = '2.13';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -182,7 +182,18 @@
   let jam = loadJam();
   function saveJam(v) { jam = { mulai: v.mulai || '', selesai: v.selesai || '' }; localStorage.setItem(JAM_KEY, JSON.stringify(jam)); updateGearLabel(); }
   const keMenit = (hhmm) => { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+  const RE_TGL = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/;
+  const keTanggal = (v) => { const m = RE_TGL.exec(v || ''); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : null; };
+  const fmtTgl = (v) => { const m = RE_TGL.exec(v || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] + ':' + m[5] : (v || ''); };
   function dalamJam(a) {
+    const t1 = keTanggal(jam.mulai); const t2 = keTanggal(jam.selesai);
+    if (t1 || t2) { // rentang tanggal + jam (seperti filter List Notifications)
+      let d = new Date(a && (a.start_alert || a.time));
+      if (isNaN(d)) d = new Date();
+      if (t1 && d < t1) return false;
+      if (t2 && d > new Date(t2.getTime() + 59999)) return false;
+      return true;
+    }
     const m1 = keMenit(jam.mulai); const m2 = keMenit(jam.selesai);
     if (m1 == null && m2 == null) return true;
     let d = new Date(a && (a.start_alert || a.time));
@@ -192,7 +203,98 @@
     if (m1 == null && m2 != null) return t <= m2;
     return m1 <= m2 ? (t >= m1 && t <= m2) : (t >= m1 || t <= m2);
   }
-  const teksJam = () => (jam.mulai || jam.selesai) ? (jam.mulai || '00:00') + '–' + (jam.selesai || '23:59') : '';
+  const teksJam = () => {
+    if (!jam.mulai && !jam.selesai) return '';
+    const pendek = (v) => { const m = RE_TGL.exec(v || ''); return m ? m[3] + '/' + m[2] + ' ' + m[4] + ':' + m[5] : v; };
+    if (keTanggal(jam.mulai) || keTanggal(jam.selesai)) return (jam.mulai ? pendek(jam.mulai) : '…') + ' – ' + (jam.selesai ? pendek(jam.selesai) : '…');
+    return (jam.mulai || '00:00') + '–' + (jam.selesai || '23:59');
+  };
+  // Kalender pilih tanggal + jam, tampilannya meniru filter Start Time / End Time di List Notifications.
+  const BULAN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function bukaKalender(input) {
+    const old = document.getElementById('aj-cal');
+    if (old) { const same = old.__for === input; old.remove(); if (same) return; }
+    const awal = keTanggal(input.dataset.v) || (() => { const d = new Date(); d.setSeconds(0, 0); d.setHours(0, 0); return d; })();
+    let pilih = keTanggal(input.dataset.v);
+    let tahun = awal.getFullYear(); let bulan = awal.getMonth();
+    let jamV = awal.getHours(); let menitV = awal.getMinutes();
+    const cal = document.createElement('div');
+    cal.id = 'aj-cal'; cal.__for = input;
+    const r = input.getBoundingClientRect();
+    const W = 308;
+    cal.style.cssText = 'position:fixed;z-index:2147483647;width:' + W + 'px;background:#fff;border-radius:10px;box-shadow:0 10px 30px rgba(16,24,40,.25);font:14px system-ui,sans-serif;color:#344054;user-select:none;';
+    cal.style.left = Math.max(8, Math.min(window.innerWidth - W - 8, r.left)) + 'px';
+    const tinggi = 360;
+    cal.style.top = (r.bottom + 6 + tinggi > window.innerHeight ? Math.max(8, r.top - tinggi - 6) : r.bottom + 6) + 'px';
+    const simpan = () => {
+      if (!pilih) return;
+      const v = pilih.getFullYear() + '-' + pad2(pilih.getMonth() + 1) + '-' + pad2(pilih.getDate()) + ' ' + pad2(jamV) + ':' + pad2(menitV);
+      input.dataset.v = v; input.value = fmtTgl(v);
+    };
+    function render() {
+      cal.innerHTML = '';
+      const hd = document.createElement('div');
+      hd.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 12px 6px;';
+      const nav = (t, d) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.style.cssText = 'border:0;background:none;font-size:20px;cursor:pointer;color:#344054;padding:0 8px;'; b.onclick = (e) => { e.stopPropagation(); bulan += d; if (bulan < 0) { bulan = 11; tahun--; } if (bulan > 11) { bulan = 0; tahun++; } render(); }; return b; };
+      const mid = document.createElement('div');
+      mid.style.cssText = 'display:flex;align-items:center;gap:8px;';
+      const sel = document.createElement('select');
+      sel.style.cssText = 'border:1px solid #D0D5DD;border-radius:6px;padding:2px 4px;font-size:14px;background:#fff;';
+      BULAN.forEach((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = n; if (i === bulan) o.selected = true; sel.appendChild(o); });
+      sel.onchange = () => { bulan = +sel.value; render(); };
+      const th = document.createElement('input');
+      th.type = 'number'; th.value = tahun;
+      th.style.cssText = 'width:64px;border:0;font-size:20px;font-weight:700;color:#475467;';
+      th.onchange = () => { tahun = +th.value || tahun; render(); };
+      mid.append(sel, th);
+      hd.append(nav('‹', -1), mid, nav('›', 1));
+      const grid = document.createElement('div');
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:0 10px 8px;text-align:center;';
+      ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((d) => { const e = document.createElement('div'); e.textContent = d; e.style.cssText = 'font-size:12px;font-weight:600;color:#667085;padding:4px 0;'; grid.appendChild(e); });
+      const mulai = new Date(tahun, bulan, 1 - new Date(tahun, bulan, 1).getDay());
+      const hariIni = new Date();
+      for (let i = 0; i < 42; i++) {
+        const d = new Date(mulai.getFullYear(), mulai.getMonth(), mulai.getDate() + i);
+        const e = document.createElement('div');
+        e.textContent = d.getDate();
+        const luar = d.getMonth() !== bulan;
+        const sama = (x) => x && x.getFullYear() === d.getFullYear() && x.getMonth() === d.getMonth() && x.getDate() === d.getDate();
+        let css = 'width:34px;height:34px;line-height:34px;margin:0 auto;border-radius:50%;cursor:pointer;font-size:13px;';
+        css += luar ? 'color:#C0C5CE;' : 'color:#344054;';
+        if (sama(hariIni)) css += 'border:1px solid #98A2B3;line-height:32px;';
+        if (sama(pilih)) css += 'background:#2E90FA;color:#fff;border:0;line-height:34px;';
+        e.style.cssText = css;
+        e.onmouseenter = () => { if (!sama(pilih)) e.style.background = '#F2F4F7'; };
+        e.onmouseleave = () => { if (!sama(pilih)) e.style.background = ''; };
+        e.onclick = (ev) => { ev.stopPropagation(); pilih = d; tahun = d.getFullYear(); bulan = d.getMonth(); simpan(); render(); };
+        grid.appendChild(e);
+      }
+      const time = document.createElement('div');
+      time.style.cssText = 'display:flex;align-items:center;justify-content:space-around;border-top:1px solid #EAECF0;padding:8px 12px;';
+      const num = (val, max, set, bold) => {
+        const i = document.createElement('input');
+        i.type = 'number'; i.min = 0; i.max = max; i.value = pad2(val);
+        i.style.cssText = 'width:60px;text-align:center;border:0;font-size:18px;color:#344054;background:none;' + (bold ? 'font-weight:700;' : '');
+        i.onchange = () => { let n = parseInt(i.value, 10); if (isNaN(n)) n = 0; n = Math.max(0, Math.min(max, n)); i.value = pad2(n); set(n); if (!pilih) pilih = new Date(tahun, bulan, (hariIni.getMonth() === bulan && hariIni.getFullYear() === tahun) ? hariIni.getDate() : 1); simpan(); };
+        return i;
+      };
+      const colon = document.createElement('span'); colon.textContent = ':'; colon.style.cssText = 'font-size:18px;';
+      const ok = document.createElement('button');
+      ok.type = 'button'; ok.textContent = 'OK';
+      ok.style.cssText = 'border:0;background:#2E90FA;color:#fff;border-radius:6px;padding:5px 12px;font-weight:600;cursor:pointer;';
+      ok.onclick = (e) => { e.stopPropagation(); simpan(); cal.remove(); };
+      time.append(num(jamV, 23, (n) => { jamV = n; }, true), colon, num(menitV, 59, (n) => { menitV = n; }, false), ok);
+      cal.append(hd, grid, time);
+    }
+    render();
+    cal.addEventListener('mousedown', (e) => e.stopPropagation());
+    document.body.appendChild(cal);
+    setTimeout(() => {
+      const luar = (e) => { if (!cal.contains(e.target) && e.target !== input) { cal.remove(); document.removeEventListener('mousedown', luar, true); } };
+      document.addEventListener('mousedown', luar, true);
+    }, 0);
+  }
   // Daftar alert type: bawaan (38 jenis) + diperbarui dari server aplikasi.
   const ALERT_TYPES = new Map([["306", "Approaching Checkpoint"], ["351", "Blackzone Alarm"], ["161", "Camera Covering"], ["247", "Crash Detection Alarm"], ["143", "Driver attention has been distracted"], ["154", "Driver has been smoking"], ["160", "Driver has been Yawning"], ["149", "Driver is not using Seat-Belt"], ["151", "Driver is using phone"], ["304", "Enter POI"], ["308", "Enter RJM Area"], ["303", "GPS Blind Zone alarm"], ["41", "Harsh acceleration alarm"], ["48", "Harsh braking alarm"], ["45", "Harsh Cornering Alarm"], ["315", "Idle Report"], ["415", "Idle Time"], ["404", "Illegal shudown"], ["300", "In Geofence"], ["302", "Jamming GPS"], ["318", "Jamming Network"], ["205", "Lane Departure Warning (LDW)"], ["313", "Max Parking"], ["169", "Memory card removed"], ["402", "Micro Sleep"], ["148", "No driver face detected"], ["301", "Out Geofence"], ["312", "Out of Route"], ["305", "Out POI"], ["6", "Over Speed Alarm"], ["314", "Overdriving Alarm"], ["7", "Overspeed By Zone Alarm"], ["8", "Overspeed Instant"], ["355", "POI Without Shipment"], ["2", "Power Cut Alarm"], ["1", "SOS"], ["307", "Stopped at Checkpoint"], ["403", "Video Loss / Channel Loss"]]);
   let alertTypesFetched = false;
@@ -241,7 +343,7 @@
   }
   function openSettings() {
     const old = document.getElementById('aj-settings');
-    if (old) { old.remove(); return; }
+    if (old) { old.remove(); const c = document.getElementById('aj-cal'); if (c) c.remove(); return; }
     fetchAlertTypes().then(buildSettings);
   }
   function buildSettings() {
@@ -264,8 +366,10 @@
       const w = document.createElement('label');
       w.style.cssText = 'flex:1;display:flex;flex-direction:column;gap:2px;font-size:11px;font-weight:600;color:#667085;';
       const i = document.createElement('input');
-      i.type = 'time'; i.value = val;
-      i.style.cssText = 'padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:13px;color:#161B22;';
+      i.type = 'text'; i.readOnly = true; i.placeholder = label;
+      i.dataset.v = keTanggal(val) ? val : ''; i.value = fmtTgl(i.dataset.v);
+      i.style.cssText = 'padding:6px 8px;border:1px solid #D0D5DD;border-radius:6px;font-size:13px;color:#161B22;cursor:pointer;background:#fff;width:100%;box-sizing:border-box;';
+      i.addEventListener('click', (e) => { e.preventDefault(); bukaKalender(i); });
       w.append(label, i);
       jamBox.appendChild(w);
       return i;
@@ -274,13 +378,13 @@
     const jamSelesai = mkJam('End Time', jam.selesai);
     const jamClear = document.createElement('button');
     jamClear.type = 'button'; jamClear.textContent = 'Hapus';
-    jamClear.title = 'Kosongkan jam: pop-up muncul sepanjang hari';
+    jamClear.title = 'Kosongkan: pop-up muncul untuk semua waktu';
     jamClear.style.cssText = 'border:1px solid #D0D5DD;background:#fff;border-radius:6px;padding:6px 8px;cursor:pointer;font-size:12px;color:#344054;';
-    jamClear.addEventListener('click', () => { jamMulai.value = ''; jamSelesai.value = ''; });
+    jamClear.addEventListener('click', () => { [jamMulai, jamSelesai].forEach((i) => { i.value = ''; i.dataset.v = ''; }); const c = document.getElementById('aj-cal'); if (c) c.remove(); });
     jamBox.appendChild(jamClear);
     const jamNote = document.createElement('div');
     jamNote.style.cssText = 'font-size:11px;color:#667085;margin-top:4px;';
-    jamNote.textContent = 'Pop-up hanya untuk event yang Start Alert-nya di rentang jam ini. Kosong = sepanjang hari.';
+    jamNote.textContent = 'Pop-up hanya untuk event yang Start Alert-nya di antara Start Time dan End Time. Kosong = semua waktu.';
     head.append(jamBox, jamNote);
     const body = document.createElement('div');
     body.style.cssText = 'overflow:auto;padding:6px 14px;flex:1;';
@@ -327,7 +431,7 @@
     foot.append(
       mk('Semua', false, () => setAll(true)),
       mk('Kosongkan', false, () => setAll(false)),
-      mk('Simpan', true, () => { saveCodes(chosen); saveJam({ mulai: jamMulai.value, selesai: jamSelesai.value }); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan' + (teksJam() ? ' (jam ' + teksJam() + ')' : '')); })
+      mk('Simpan', true, () => { saveCodes(chosen); saveJam({ mulai: jamMulai.dataset.v, selesai: jamSelesai.dataset.v }); const cal = document.getElementById('aj-cal'); if (cal) cal.remove(); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan' + (teksJam() ? ' (jam ' + teksJam() + ')' : '')); })
     );
     wrap.prepend(head, body, foot);
     document.body.appendChild(wrap);
@@ -974,7 +1078,7 @@
     clearInterval(highlightTimer);
     clearInterval(blinkTimer); document.title = baseTitle;
     observer.disconnect();
-    ['aj-gear', 'aj-settings'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
+    ['aj-gear', 'aj-settings', 'aj-cal'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
     if (stack) stack.remove();
     const st = document.getElementById('aj-style'); if (st) st.remove();
     document.querySelectorAll('.auto-justifikasi-bar').forEach((e) => e.remove());
