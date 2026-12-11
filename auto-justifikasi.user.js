@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.16
+// @version      2.17
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.16';
+  const VERSI = '2.17';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -497,33 +497,73 @@
     return found;
   }
   const rapatkan = (t) => String(t || '').toUpperCase().replace(/\s+/g, '');
+  const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function tunggu(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await tidur(200); } return null; }
+  // Jalur dari grup teratas sampai kendaraan di pohon Vehicle List (mis. FT SAMARINDA > MOR VI > ... > nopol).
+  const teksPolos = (html) => String(html || '').replace(/<[^>]*>/g, ' ');
+  function cariJalur(nodes, target, jalur) {
+    for (const n of nodes || []) {
+      const j = jalur.concat(n);
+      if (n.type === 'vehicle' && (rapatkan(n.plate) === target || rapatkan(teksPolos(n.title)) === target)) return j;
+      const r = n.children && n.children.length ? cariJalur(n.children, target, j) : null;
+      if (r) return r;
+    }
+    return null;
+  }
+  const barisGrup = (node) => [...document.querySelectorAll('.sidebar tr.vehicle-table-group-row')].find((r) => {
+    const nm = r.querySelector('.vehicle-group-name');
+    return nm && rapatkan(nm.textContent) === rapatkan(teksPolos(node.title));
+  });
+  const barisKendaraan = (target) => [...document.querySelectorAll('.sidebar tr.vehicle-table-row')].find((r) => rapatkan(r.textContent).includes(target));
+  let vlBusy = false;
   async function openVehicleList(a) {
+    if (vlBusy) return;
     const plate = String(a.plate || a.device_name || '').replace(/\s*-\s*(ADAS|GPS)\s*$/i, '').trim();
     const vm = trackingComponent();
     if (!plate || !vm) { toast('Vehicle List GPS tidak ditemukan di halaman ini.', '#B42318'); return; }
-    const sb = document.querySelector('.sidebar');
-    if (sb) {
-      const r = sb.getBoundingClientRect();
-      if (r.width < 100 || r.left > window.innerWidth - 60) { try { vm.toggleSidebar(); } catch (e) { /* abaikan */ } }
-    }
-    toast('🔍 Mencari ' + plate + ' di Vehicle List GPS…');
+    vlBusy = true;
     try {
-      if (vm.keyword) vm.keyword = null;
-      vm.temp_keyword = plate;
-      await vm.search(plate);
-    } catch (e) { toast('Pencarian kendaraan gagal.', '#B42318'); return; }
-    const list = vm.searchList || [];
-    const cocok = list.filter((x) => [x.plate, x.device_name, x.label].some((v) => rapatkan(v).startsWith(rapatkan(plate))));
-    const pilih = cocok.find((x) => /\(plate\)/i.test(x.label || '')) || cocok[0] || (list.length === 1 ? list[0] : null);
-    if (!pilih) { toast(plate + ' tidak ditemukan di Vehicle List GPS.', '#B54708'); return; }
-    const kw = vm.keyword;
-    if (!kw || String(kw.value) !== String(pilih.value)) vm.keyword = pilih;
-    const t0 = Date.now();
-    const w = setInterval(() => {
-      const row = [...document.querySelectorAll('.sidebar tr.vehicle-table-row')].find((r) => rapatkan(r.textContent).includes(rapatkan(plate)));
-      if (row) { clearInterval(w); row.click(); row.scrollIntoView({ block: 'nearest' }); }
-      else if (Date.now() - t0 > 8000) clearInterval(w);
-    }, 300);
+      const target = rapatkan(plate);
+      const sb = document.querySelector('.sidebar');
+      if (sb) {
+        const r = sb.getBoundingClientRect();
+        if (r.width < 100 || r.left > window.innerWidth - 60) { try { vm.toggleSidebar(); } catch (e) { /* abaikan */ } await tidur(600); }
+      }
+      // Kalau daftar sedang hasil pencarian (1 nopol), kembalikan dulu ke daftar semua kendaraan.
+      if (vm.keyword) {
+        const vsel = [...document.querySelectorAll('.sidebar .v-select')].find((e) => { const d = e.__vue__ && e.__vue__.$vnode && e.__vue__.$vnode.data; return d && d.model && d.model.expression === 'keyword'; });
+        const clr = vsel && vsel.querySelector('.vs__clear');
+        if (clr) clr.click(); else vm.keyword = null;
+        await tunggu(() => !vm.keyword && document.querySelector('.sidebar tr.vehicle-table-group-row'), 5000);
+        await tidur(500);
+      }
+      let jalur = cariJalur(vm.treeData, target, []);
+      if (!jalur) { // data pohon belum dimuat: buka grup teratas dulu
+        const root = (vm.treeData || [])[0];
+        const row = root && barisGrup(root);
+        if (row && !root.expanded) { const chev = row.querySelector('.vehicle-group-chevron'); (chev || row).click(); }
+        jalur = await tunggu(() => cariJalur(vm.treeData, target, []), 6000);
+      }
+      if (!jalur) { toast(plate + ' tidak ditemukan di Vehicle List GPS.', '#B54708'); return; }
+      const grup = jalur.slice(0, -1);
+      for (let i = 0; i < grup.length; i++) { // buka setiap grup di jalurnya
+        const row = await tunggu(() => barisGrup(grup[i]), 3000);
+        if (!row) break;
+        if (row.classList.contains('is-expanded')) continue;
+        const chev = row.querySelector('.vehicle-group-chevron');
+        (chev || row).click();
+        const next = grup[i + 1];
+        await tunggu(() => (next ? barisGrup(next) : barisKendaraan(target)), 3000);
+      }
+      const row = await tunggu(() => barisKendaraan(target), 4000);
+      if (!row) { toast(plate + ' tidak terlihat di Vehicle List GPS.', '#B54708'); return; }
+      row.scrollIntoView({ block: 'center' });
+      row.click(); // sama seperti klik nopol di daftar: dipilih, peta fokus, info kendaraan terbuka
+      const old = row.style.outline;
+      row.style.outline = '2px solid #F79009';
+      setTimeout(() => { row.style.outline = old; }, 2500);
+      setTimeout(() => { const r2 = barisKendaraan(target); if (r2) r2.scrollIntoView({ block: 'center' }); }, 700);
+    } finally { vlBusy = false; }
   }
 
   function openMonitoringPanel() {

@@ -45,7 +45,7 @@ Bisa dimatikan di pengaturan (⚙ di gear pop-up): hilangkan centang "Notif ADAS
 
 ## v2.15: klik nopol → Vehicle List GPS
 
-Klik kotak nopol hitam di pop-up untuk mencari kendaraan itu di **Vehicle List GPS** (panel kanan dibuka bila tertutup). Barisnya otomatis dipilih, peta fokus ke kendaraan, dan info kendaraan terbuka. Untuk kembali ke daftar semua kendaraan, klik ✕ di kolom pencarian Vehicle List.
+Klik kotak nopol hitam di pop-up: **Vehicle List GPS** tetap menampilkan semua kendaraan, grup kendaraan itu dibuka, barisnya digulir ke tengah dan dipilih (seperti diklik manual), peta fokus ke kendaraan, dan info kendaraan terbuka. (Sejak v2.17; sebelumnya daftar difilter jadi 1 nopol.)
 
 ## v2.16: hasil review
 
