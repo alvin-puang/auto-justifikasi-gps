@@ -41,3 +41,7 @@ Untuk event **ADAS** Yawning, Micro Sleep, Seat-Belt, Phone, dan Smoking, tombol
 3. Keputusan **TRUE / FALSE tetap dipilih user** di panel Auto Pilot. Mode DRY-RUN / LIVE dan aturan Auto Pilot tidak diubah.
 
 Bisa dimatikan di pengaturan (⚙ di gear pop-up): hilangkan centang "Notif ADAS … langsung dijalankan di CCTV Auto Pilot".
+
+## v2.9: rentang jam pop-up (Start Time / End Time)
+
+Di pengaturan pop-up ada isian **Start Time** dan **End Time**. Pop-up hanya muncul untuk event yang Start Alert-nya berada di rentang jam itu (contoh 06:00–18:00, atau shift malam 22:00–06:00). Kosongkan (tombol Hapus) supaya pop-up muncul sepanjang hari. Rentang jam yang aktif tampil di tombol gear.

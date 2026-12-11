@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.8';
+  const VERSI = '2.9';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -176,6 +176,23 @@
     localStorage.setItem(STORE_KEY, JSON.stringify([...popupCodes]));
     updateGearLabel();
   }
+  // Rentang jam pop-up (Start Time - End Time). Kosong = sepanjang hari. Bisa melewati tengah malam (22:00 - 06:00).
+  const JAM_KEY = 'autoJustifikasi.jam';
+  function loadJam() { try { const v = JSON.parse(localStorage.getItem(JAM_KEY)); if (v && typeof v === 'object') return { mulai: v.mulai || '', selesai: v.selesai || '' }; } catch (e) { /* abaikan */ } return { mulai: '', selesai: '' }; }
+  let jam = loadJam();
+  function saveJam(v) { jam = { mulai: v.mulai || '', selesai: v.selesai || '' }; localStorage.setItem(JAM_KEY, JSON.stringify(jam)); updateGearLabel(); }
+  const keMenit = (hhmm) => { const m = /^(\d{1,2}):(\d{2})/.exec(hhmm || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+  function dalamJam(a) {
+    const m1 = keMenit(jam.mulai); const m2 = keMenit(jam.selesai);
+    if (m1 == null && m2 == null) return true;
+    let d = new Date(a && (a.start_alert || a.time));
+    if (isNaN(d)) d = new Date();
+    const t = d.getHours() * 60 + d.getMinutes();
+    if (m1 != null && m2 == null) return t >= m1;
+    if (m1 == null && m2 != null) return t <= m2;
+    return m1 <= m2 ? (t >= m1 && t <= m2) : (t >= m1 || t <= m2);
+  }
+  const teksJam = () => (jam.mulai || jam.selesai) ? (jam.mulai || '00:00') + '–' + (jam.selesai || '23:59') : '';
   // Daftar alert type: bawaan (38 jenis) + diperbarui dari server aplikasi.
   const ALERT_TYPES = new Map([["306", "Approaching Checkpoint"], ["351", "Blackzone Alarm"], ["161", "Camera Covering"], ["247", "Crash Detection Alarm"], ["143", "Driver attention has been distracted"], ["154", "Driver has been smoking"], ["160", "Driver has been Yawning"], ["149", "Driver is not using Seat-Belt"], ["151", "Driver is using phone"], ["304", "Enter POI"], ["308", "Enter RJM Area"], ["303", "GPS Blind Zone alarm"], ["41", "Harsh acceleration alarm"], ["48", "Harsh braking alarm"], ["45", "Harsh Cornering Alarm"], ["315", "Idle Report"], ["415", "Idle Time"], ["404", "Illegal shudown"], ["300", "In Geofence"], ["302", "Jamming GPS"], ["318", "Jamming Network"], ["205", "Lane Departure Warning (LDW)"], ["313", "Max Parking"], ["169", "Memory card removed"], ["402", "Micro Sleep"], ["148", "No driver face detected"], ["301", "Out Geofence"], ["312", "Out of Route"], ["305", "Out POI"], ["6", "Over Speed Alarm"], ["314", "Overdriving Alarm"], ["7", "Overspeed By Zone Alarm"], ["8", "Overspeed Instant"], ["355", "POI Without Shipment"], ["2", "Power Cut Alarm"], ["1", "SOS"], ["307", "Stopped at Checkpoint"], ["403", "Video Loss / Channel Loss"]]);
   let alertTypesFetched = false;
@@ -209,7 +226,7 @@
   let gear = null;
   let gearLabel = null;
   function updateGearLabel() {
-    if (gearLabel) gearLabel.textContent = '🔔 Pop-up: ' + popupCodes.size + ' alert  ·  v' + VERSI;
+    if (gearLabel) gearLabel.textContent = '🔔 Pop-up: ' + popupCodes.size + ' alert' + (teksJam() ? '  ·  ⏰ ' + teksJam() : '') + '  ·  v' + VERSI;
   }
   function openSettings() {
     const old = document.getElementById('aj-settings');
@@ -230,6 +247,30 @@
     search.placeholder = 'Cari alert type...';
     search.style.cssText = 'margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #D0D5DD;border-radius:6px;';
     head.appendChild(search);
+    const jamBox = document.createElement('div');
+    jamBox.style.cssText = 'display:flex;gap:8px;align-items:flex-end;margin-top:8px;';
+    const mkJam = (label, val) => {
+      const w = document.createElement('label');
+      w.style.cssText = 'flex:1;display:flex;flex-direction:column;gap:2px;font-size:11px;font-weight:600;color:#667085;';
+      const i = document.createElement('input');
+      i.type = 'time'; i.value = val;
+      i.style.cssText = 'padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:13px;color:#161B22;';
+      w.append(label, i);
+      jamBox.appendChild(w);
+      return i;
+    };
+    const jamMulai = mkJam('Start Time', jam.mulai);
+    const jamSelesai = mkJam('End Time', jam.selesai);
+    const jamClear = document.createElement('button');
+    jamClear.type = 'button'; jamClear.textContent = 'Hapus';
+    jamClear.title = 'Kosongkan jam: pop-up muncul sepanjang hari';
+    jamClear.style.cssText = 'border:1px solid #D0D5DD;background:#fff;border-radius:6px;padding:6px 8px;cursor:pointer;font-size:12px;color:#344054;';
+    jamClear.addEventListener('click', () => { jamMulai.value = ''; jamSelesai.value = ''; });
+    jamBox.appendChild(jamClear);
+    const jamNote = document.createElement('div');
+    jamNote.style.cssText = 'font-size:11px;color:#667085;margin-top:4px;';
+    jamNote.textContent = 'Pop-up hanya untuk event yang Start Alert-nya di rentang jam ini. Kosong = sepanjang hari.';
+    head.append(jamBox, jamNote);
     const body = document.createElement('div');
     body.style.cssText = 'overflow:auto;padding:6px 14px;flex:1;';
     const rows = list.map((x) => {
@@ -275,7 +316,7 @@
     foot.append(
       mk('Semua', false, () => setAll(true)),
       mk('Kosongkan', false, () => setAll(false)),
-      mk('Simpan', true, () => { saveCodes(chosen); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan'); })
+      mk('Simpan', true, () => { saveCodes(chosen); saveJam({ mulai: jamMulai.value, selesai: jamSelesai.value }); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan' + (teksJam() ? ' (jam ' + teksJam() + ')' : '')); })
     );
     wrap.prepend(head, body, foot);
     document.body.appendChild(wrap);
@@ -874,7 +915,7 @@
       if (!id || seen.has(id)) return;
       seen.add(id);
       const kode = alertCode(a);
-      if (popupCodes.has(kode) && !isHandledItem(a)) fresh.push([a, kode]);
+      if (popupCodes.has(kode) && dalamJam(a) && !isHandledItem(a)) fresh.push([a, kode]);
     });
     if (!seeded) { seeded = true; return; } // event lama tidak dimunculkan
     if (fresh.length) {
@@ -922,6 +963,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, _jam: { dalamJam, saveJam, get: () => jam }, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
   toast('✓ Template Justifikasi aktif (v' + VERSI + ')');
 })();
