@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      1.5
+// @version      1.6
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -155,7 +155,7 @@
   const KODE_KE_EVENT = {};
   EVENT_NAMES.forEach((n) => { KODE_KE_EVENT[String(TEMPLATE[n].kode)] = n; });
   const STORE_KEY = 'autoJustifikasi.popupCodes';
-  const DEFAULT_CODES = EVENT_NAMES.map((n) => String(TEMPLATE[n].kode));
+  const DEFAULT_CODES = []; // awalnya tidak ada yang dicentang
   function loadCodes() {
     try {
       const v = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -200,8 +200,9 @@
 
   // ---- Tombol & panel pengaturan pop-up ----
   let gear = null;
+  let gearLabel = null;
   function updateGearLabel() {
-    if (gear) gear.textContent = '🔔 Pop-up: ' + popupCodes.size + ' alert';
+    if (gearLabel) gearLabel.textContent = '🔔 Pop-up: ' + popupCodes.size + ' alert';
   }
   function openSettings() {
     const old = document.getElementById('aj-settings');
@@ -231,7 +232,7 @@
       cb.type = 'checkbox'; cb.checked = chosen.has(x.kode);
       cb.addEventListener('change', () => { cb.checked ? chosen.add(x.kode) : chosen.delete(x.kode); });
       const t = document.createElement('span');
-      t.textContent = x.nama + (KODE_KE_EVENT[x.kode] ? '  ★' : '');
+      t.textContent = x.nama;
       lab.append(cb, t);
       body.appendChild(lab);
       return { lab, cb, x };
@@ -255,19 +256,27 @@
       mk('Kosongkan', false, () => setAll(false)),
       mk('Simpan', true, () => { saveCodes(chosen); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan'); })
     );
-    const note = document.createElement('div');
-    note.style.cssText = 'padding:0 14px 10px;color:#667085;font-size:11px;';
-    note.textContent = '★ = punya justifikasi otomatis.';
-    wrap.append(head, body, foot, note);
+    wrap.append(head, body, foot);
     document.body.appendChild(wrap);
     search.focus();
   }
   function ensureGear() {
     if (gear && document.body.contains(gear)) return;
-    gear = document.createElement('button');
-    gear.type = 'button';
-    gear.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483646;background:#004AAD;color:#fff;border:none;border-radius:999px;padding:8px 14px;font:600 12px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25);';
-    gear.addEventListener('click', openSettings);
+    gear = document.createElement('div');
+    gear.id = 'aj-gear';
+    gear.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483646;display:flex;align-items:stretch;background:#004AAD;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.25);overflow:hidden;font:600 12px system-ui,sans-serif;';
+    gearLabel = document.createElement('button');
+    gearLabel.type = 'button';
+    gearLabel.title = 'Pilih alert untuk pop-up';
+    gearLabel.style.cssText = 'background:none;color:#fff;border:none;padding:8px 10px 8px 14px;cursor:pointer;font:inherit;';
+    gearLabel.addEventListener('click', openSettings);
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '✕';
+    x.title = 'Matikan Template Justifikasi';
+    x.style.cssText = 'background:rgba(255,255,255,.15);color:#fff;border:none;padding:8px 12px;cursor:pointer;font:inherit;';
+    x.addEventListener('click', shutdown);
+    gear.append(gearLabel, x);
     document.body.appendChild(gear);
     updateGearLabel();
   }
@@ -381,12 +390,13 @@
       beep();
     }
   }
+  const timers = [];
   if (POPUP_AKTIF) {
     ensureGear();
-    setInterval(ensureGear, 3000);
+    timers.push(setInterval(ensureGear, 3000));
     fetchAlertTypes();
     checkAlerts();
-    setInterval(checkAlerts, 2000);
+    timers.push(setInterval(checkAlerts, 2000));
   }
   // ================================================================
 
@@ -394,8 +404,20 @@
     document.querySelectorAll('.cc-escalation-form').forEach(handleForm);
   }
 
-  new MutationObserver(scanAll).observe(document.body, { childList: true, subtree: true });
+  const observer = new MutationObserver(scanAll);
+  observer.observe(document.body, { childList: true, subtree: true });
+
+  // Tombol ✕: matikan semua fitur & bersihkan halaman. Klik bookmark lagi untuk mengaktifkan.
+  function shutdown() {
+    timers.forEach(clearInterval);
+    observer.disconnect();
+    ['aj-gear', 'aj-settings'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
+    if (stack) stack.remove();
+    document.querySelectorAll('.auto-justifikasi-bar').forEach((e) => e.remove());
+    delete window.__autoJustifikasi;
+    toast('Template Justifikasi dimatikan', '#475467');
+  }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, version: '1.5' };
-  toast('✓ Template Justifikasi aktif (v1.5)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, version: '1.6' };
+  toast('✓ Template Justifikasi aktif (v1.6)');
 })();
