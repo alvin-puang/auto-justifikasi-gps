@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.2
+// @version      2.3
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.2';
+  const VERSI = '2.3';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -400,7 +400,7 @@
     const st = document.createElement('style');
     st.id = 'aj-style';
     st.textContent = `
-      #aj-stack{position:fixed;z-index:2147483646;display:flex;flex-direction:column;gap:8px;width:340px;max-height:calc(100vh - 120px);overflow-y:auto;padding:4px;font-family:'Inter',system-ui,sans-serif}
+      #aj-stack{position:fixed;z-index:2147483646;transition:left .25s ease,top .25s ease;display:flex;flex-direction:column;gap:8px;width:340px;max-height:calc(100vh - 120px);overflow-y:auto;padding:4px;font-family:'Inter',system-ui,sans-serif}
       .aj-card{flex:none;background:#fff;border-radius:14px;box-shadow:0 12px 32px rgba(16,24,40,.22),0 2px 6px rgba(16,24,40,.08);overflow:hidden;animation:aj-in .35s cubic-bezier(.2,.9,.3,1.2)}
       .aj-card.aj-out{animation:aj-out .2s ease-in forwards}
       @keyframes aj-in{from{opacity:0;transform:translateX(-40px) scale(.96)}to{opacity:1;transform:none}}
@@ -460,9 +460,15 @@
       document.body.appendChild(stack);
     }
     // Posisi: sisi kiri, tepat di sebelah menu samping aplikasi, di bawah tombol Monitoring Mode.
-    const nav = document.querySelector('.nav-item');
-    const navRight = nav ? Math.round(nav.getBoundingClientRect().right) : 0;
-    const left = (navRight > 0 && navRight < 300 ? navRight : 80) + 12;
+    // Ikuti tepi kiri peta: peta ikut bergeser saat menu kiri dibuka/ditutup.
+    const map = document.querySelector('.leaflet-container');
+    const mapRect = map && map.getBoundingClientRect();
+    let left = mapRect && mapRect.width > 0 ? Math.round(mapRect.left) : 0;
+    if (left <= 0) {
+      const nav = document.querySelector('.nav-item');
+      left = nav ? Math.round(nav.getBoundingClientRect().right) : 80;
+    }
+    left += 12;
     const btns = document.querySelector('.map-topleft-buttons');
     const top = btns ? Math.round(btns.getBoundingClientRect().bottom) + 12 : 80;
     stack.style.left = left + 'px';
@@ -748,7 +754,8 @@
   const timers = [];
   if (POPUP_AKTIF) {
     ensureGear();
-    timers.push(setInterval(() => { ensureGear(); if (stack && document.body.contains(stack)) ensureStack(); }, 3000));
+    timers.push(setInterval(ensureGear, 3000));
+    timers.push(setInterval(() => { if (stack && document.body.contains(stack) && stack.childElementCount) ensureStack(); }, 250));
     fetchAlertTypes();
     checkAlerts();
     timers.push(setInterval(checkAlerts, 2000));
