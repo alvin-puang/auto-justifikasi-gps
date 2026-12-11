@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      1.9
+// @version      2.0
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -51,6 +51,12 @@
   // Pop-up saat event baru masuk (untuk 4 event di atas)
   const POPUP_AKTIF = true;
   const POPUP_BUNYI = true; // bunyi "beep" saat pop-up muncul
+  const NANTI_MENIT = 2; // tombol "Nanti": pop-up muncul lagi setelah sekian menit
+  const TUNGGU_MENIT = 5; // event belum ditangani lebih dari sekian menit -> kartu berkedip
+  const NOTIF_DESKTOP = true; // notifikasi Windows/Chrome + judul tab berkedip saat tab tidak dilihat
+  // Tingkat bahaya per kode alert (sisanya = 'sedang').
+  const LEVEL_TINGGI = ['1', '247', '402', '6', '7', '8', '314', '404', '151', '154', '143', '160', '149', '148', '161', '205', '41', '48', '45', '302', '318', '2', '351', '312'];
+  const LEVEL_RENDAH = ['300', '301', '304', '305', '306', '308'];
   // ===============================================================
 
   const EVENT_NAMES = Object.keys(TEMPLATE);
@@ -251,12 +257,17 @@
       return b;
     };
     const setAll = (on) => rows.forEach((r) => { if (r.lab.style.display !== 'none') { r.cb.checked = on; on ? chosen.add(r.x.kode) : chosen.delete(r.x.kode); } });
+    if ('Notification' in window && Notification.permission !== 'granted') {
+      const nb = mk('🔔 Izinkan notifikasi Windows', false, () => Notification.requestPermission().then((p) => { nb.textContent = p === 'granted' ? '✓ Notifikasi aktif' : 'Notifikasi ditolak di browser'; }));
+      nb.style.margin = '0 14px 8px';
+      wrap.appendChild(nb);
+    }
     foot.append(
       mk('Semua', false, () => setAll(true)),
       mk('Kosongkan', false, () => setAll(false)),
       mk('Simpan', true, () => { saveCodes(chosen); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan'); })
     );
-    wrap.append(head, body, foot);
+    wrap.prepend(head, body, foot);
     document.body.appendChild(wrap);
     search.focus();
   }
@@ -296,6 +307,7 @@
       for (const key of ['alertGroupItems', 'notificationList']) {
         if (Array.isArray(data[key])) out.push(...data[key]);
       }
+      if (vm.$props && Array.isArray(vm.$props.newNotification)) out.push(...vm.$props.newNotification);
       (vm.$children || []).forEach((c) => walk(c, d + 1));
     })(rootVm(), 0);
     return out;
@@ -349,6 +361,7 @@
     if (!comp.tableDrawer) comp.openTableDrawer();
     comp.switchDeviceType(dt);
     clearInterval(highlightTimer);
+    clearInterval(blinkTimer); document.title = baseTitle;
     let scrolled = false;
     let tries = 0;
     let lastRow = null;
@@ -391,7 +404,8 @@
       .aj-card.aj-out{animation:aj-out .2s ease-in forwards}
       @keyframes aj-in{from{opacity:0;transform:translateX(-40px) scale(.96)}to{opacity:1;transform:none}}
       @keyframes aj-out{to{opacity:0;transform:translateX(-30px)}}
-      .aj-head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(135deg,#D92D20,#F04438);color:#fff}
+      .aj-card{--c1:#D92D20;--c2:#F04438;--c3:#FEE4E2}.aj-card.aj-sedang{--c1:#DC6803;--c2:#F79009;--c3:#FEF0C7}.aj-card.aj-rendah{--c1:#1849A9;--c2:#2E90FA;--c3:#D1E9FF}
+      .aj-head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff}
       .aj-icon{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;animation:aj-pulse 1.6s infinite}
       @keyframes aj-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.5)}50%{box-shadow:0 0 0 8px rgba(255,255,255,0)}}
       .aj-title{flex:1;min-width:0}
@@ -415,15 +429,22 @@
       #aj-more{flex:none;background:#fff;color:#004AAD;border:1px solid #B2CCFF;border-radius:10px;padding:7px;font:600 12px system-ui,sans-serif;cursor:pointer}
       .aj-line{display:flex;align-items:center;gap:6px;min-width:0}
       .aj-line b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .aj-badge{font-style:normal;background:#fff;color:#D92D20;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;flex:none}
+      .aj-badge{font-style:normal;background:#fff;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;flex:none}
       .aj-compact{border-radius:10px;cursor:pointer}
       .aj-compact .aj-body,.aj-compact .aj-btns{display:none}
-      .aj-compact .aj-head{padding:7px 10px;background:#fff;color:#101828;border-left:5px solid #F04438}
+      .aj-compact .aj-head{padding:7px 10px;background:#fff;color:#101828;border-left:5px solid var(--c2)}
       .aj-compact .aj-head:hover{background:#FEF3F2}
-      .aj-compact .aj-icon{width:24px;height:24px;font-size:12px;background:#FEE4E2;color:#D92D20;animation:none}
+      .aj-compact .aj-icon{width:24px;height:24px;font-size:12px;background:var(--c3);color:var(--c1);animation:none}
       .aj-compact .aj-title b{font-size:13px}
       .aj-compact .aj-title span{color:#475467;opacity:1}
-      .aj-compact .aj-badge{background:#F04438;color:#fff}
+      .aj-compact .aj-badge{background:var(--c2);color:#fff}
+      .aj-badge{color:var(--c1)}
+      .aj-late{outline:3px solid #F04438;animation:aj-late 1s infinite}
+      .aj-late.aj-compact .aj-head{background:#FEF3F2}
+      @keyframes aj-late{0%,100%{outline-color:#F04438}50%{outline-color:transparent}}
+      .aj-wait{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:rgba(0,0,0,.18);font-weight:700}
+      .aj-compact .aj-wait{background:var(--c3);color:var(--c1)}
+      .aj-late .aj-wait{background:#D92D20;color:#fff}
       .aj-compact .aj-x{background:#F2F4F7;color:#475467;width:22px;height:22px;font-size:11px}
       .aj-flash{animation:aj-flash .6s}
       @keyframes aj-flash{0%,100%{transform:none}30%{transform:translateX(6px)}60%{transform:translateX(-4px)}}
@@ -456,14 +477,19 @@
   // ---- Kartu pop-up: kartu terbaru tampil penuh, sisanya diringkas 1 baris.
   // Event yang sama (kendaraan + jenis event) digabung jadi satu kartu dengan penghitung.
   const MAX_RINGKAS = 6;
-  const cards = new Map(); // key -> {box, count, a, ...}
+  const cards = new Map(); // key -> kartu yang tampil
+  const snoozed = new Map(); // key -> kartu yang ditunda ("Nanti")
   let showAll = false;
+  function levelOf(kode) {
+    if (LEVEL_TINGGI.includes(String(kode))) return 'tinggi';
+    if (LEVEL_RENDAH.includes(String(kode))) return 'rendah';
+    return 'sedang';
+  }
   function cardsHost() {
     const st = ensureStack();
-    let summary = document.getElementById('aj-summary');
     let host = document.getElementById('aj-cards');
     if (!host) {
-      summary = document.createElement('div');
+      const summary = document.createElement('div');
       summary.id = 'aj-summary';
       const txt = document.createElement('span');
       txt.id = 'aj-summary-text';
@@ -482,7 +508,14 @@
   }
   function layout() {
     const host = cardsHost();
-    const list = [...host.children];
+    // urutkan: bahaya tinggi dulu, lalu yang terbaru di atas
+    const rank = { tinggi: 0, sedang: 1, rendah: 2 };
+    const list = [...host.children].sort((x, y) => {
+      const cx = x.__aj, cy = y.__aj;
+      if (!cx || !cy) return 0;
+      return (rank[cx.level] - rank[cy.level]) || (cy.touched - cx.touched);
+    });
+    list.forEach((box) => host.appendChild(box));
     list.forEach((box, i) => {
       box.classList.toggle('aj-compact', i > 0);
       box.style.display = (i <= MAX_RINGKAS || showAll) ? '' : 'none';
@@ -490,29 +523,45 @@
     const summary = document.getElementById('aj-summary');
     const more = document.getElementById('aj-more');
     const total = [...cards.values()].reduce((n, c) => n + c.count, 0);
-    summary.style.display = list.length > 1 ? 'flex' : 'none';
-    document.getElementById('aj-summary-text').textContent = '🔔 ' + total + ' event • ' + list.length + ' kendaraan/jenis';
+    summary.style.display = list.length > 1 || snoozed.size ? 'flex' : 'none';
+    document.getElementById('aj-summary-text').textContent = '🔔 ' + total + ' event • ' + list.length + ' kartu' + (snoozed.size ? ' • ' + snoozed.size + ' ditunda' : '');
     const hidden = list.length - 1 - MAX_RINGKAS;
     more.style.display = hidden > 0 ? 'block' : 'none';
     more.textContent = showAll ? 'Sembunyikan' : '+ ' + hidden + ' lainnya';
+    updateTitleBlink();
   }
-  function closeCard(box) {
-    for (const [k, c] of cards) if (c.box === box) cards.delete(k);
-    box.classList.add('aj-out');
-    setTimeout(() => { box.remove(); layout(); }, 200);
+  function removeCard(c, animate) {
+    for (const [k, v] of cards) if (v === c) cards.delete(k);
+    if (animate) {
+      c.box.classList.add('aj-out');
+      setTimeout(() => { c.box.remove(); layout(); }, 200);
+    } else { c.box.remove(); layout(); }
   }
-  function bringToTop(box) {
-    const host = cardsHost();
-    host.prepend(box);
+  function snoozeCard(c) {
+    removeCard(c, true);
+    c.snoozeUntil = Date.now() + NANTI_MENIT * 60000;
+    snoozed.set(c.key, c);
+    setTimeout(layout, 250);
+  }
+  function bringToTop(c) {
+    c.touched = Date.now();
+    cardsHost().prepend(c.box);
     layout();
   }
+  function minutesSince(t) { return Math.max(0, Math.floor((Date.now() - t) / 60000)); }
   function fillCard(c) {
     const a = c.a;
     const when = a.start_alert || a.time;
     c.tb.textContent = c.eventName;
     c.badge.textContent = c.count > 1 ? '×' + c.count : '';
     c.badge.style.display = c.count > 1 ? '' : 'none';
-    c.sub.textContent = (a.plate || a.device_name || a.imei || '-') + ' • ' + relTime(when);
+    const waited = minutesSince(c.firstShown);
+    c.sub.textContent = (a.plate || a.device_name || a.imei || '-') + ' • ' + (c.reminder ? 'pengingat • ' : '') + relTime(when);
+    const w = document.createElement('span');
+    w.className = 'aj-wait';
+    w.textContent = '⏱ ' + waited + ' mnt';
+    c.sub.appendChild(w);
+    c.box.classList.toggle('aj-late', waited >= TUNGGU_MENIT);
     c.plate.textContent = a.plate || a.device_name || a.imei || '-';
     c.rows.innerHTML = '';
     const row = (ic, text) => {
@@ -525,25 +574,16 @@
     row('🕒', fmtTime(when) + (c.count > 1 ? '  (muncul ' + c.count + 'x)' : ''));
     row('🔔', a.alert_text || a.title);
     row('📍', a.address);
+    row('⏱', 'Menunggu tindak lanjut ' + waited + ' menit' + (waited >= TUNGGU_MENIT ? ' — segera tangani!' : ''));
   }
-  function showPopup(a, eventName) {
-    const key = String(a.plate || a.imei || '') + '|' + eventName;
-    const host = cardsHost();
-    const existing = cards.get(key);
-    if (existing && document.body.contains(existing.box)) {
-      existing.count++;
-      existing.a = a;
-      fillCard(existing);
-      existing.box.classList.remove('aj-flash'); void existing.box.offsetWidth; existing.box.classList.add('aj-flash');
-      bringToTop(existing.box);
-      return;
-    }
+  function buildCard(a, eventName, kode, key) {
     const box = document.createElement('div');
-    box.className = 'aj-card';
+    const level = levelOf(kode);
+    box.className = 'aj-card aj-' + level;
     const head = document.createElement('div');
     head.className = 'aj-head';
     const icon = document.createElement('div');
-    icon.className = 'aj-icon'; icon.textContent = '⚠';
+    icon.className = 'aj-icon'; icon.textContent = level === 'rendah' ? 'ℹ' : '⚠';
     const title = document.createElement('div');
     title.className = 'aj-title';
     const line = document.createElement('div'); line.className = 'aj-line';
@@ -553,10 +593,8 @@
     const sub = document.createElement('span');
     title.append(line, sub);
     const x = document.createElement('button');
-    x.className = 'aj-x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Tutup';
-    x.addEventListener('click', (e) => { e.stopPropagation(); closeCard(box); });
+    x.className = 'aj-x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Tutup (tidak diingatkan lagi)';
     head.append(icon, title, x);
-    head.addEventListener('click', () => { if (box.classList.contains('aj-compact')) bringToTop(box); });
 
     const body = document.createElement('div');
     body.className = 'aj-body';
@@ -566,24 +604,123 @@
     note.textContent = TEMPLATE[eventName] ? 'Wajib ditindaklanjuti • Justifikasi: ' + TEMPLATE[eventName].default : 'Wajib ditindaklanjuti';
     body.append(plate, rows, note);
 
-    const c = { box, count: 1, a, eventName, tb, badge, sub, plate, rows };
+    const c = { key, box, count: 1, a, ids: new Set(), eventName, kode, level, tb, badge, sub, plate, rows, firstShown: Date.now(), touched: Date.now() };
+    box.__aj = c;
+    x.addEventListener('click', (e) => { e.stopPropagation(); removeCard(c, true); });
+    head.addEventListener('click', () => { if (box.classList.contains('aj-compact')) bringToTop(c); });
     const btns = document.createElement('div');
     btns.className = 'aj-btns';
     const b1 = document.createElement('button');
     b1.type = 'button'; b1.className = 'aj-btn aj-btn-primary'; b1.textContent = 'Tindak lanjuti';
-    b1.addEventListener('click', () => { goToNotification(c.a); closeCard(box); });
+    b1.addEventListener('click', () => { goToNotification(c.a); removeCard(c, true); });
     const b2 = document.createElement('button');
-    b2.type = 'button'; b2.className = 'aj-btn aj-btn-ghost'; b2.textContent = 'Nanti';
-    b2.addEventListener('click', () => closeCard(box));
+    b2.type = 'button'; b2.className = 'aj-btn aj-btn-ghost'; b2.textContent = 'Nanti (' + NANTI_MENIT + ' mnt)';
+    b2.addEventListener('click', () => snoozeCard(c));
     btns.append(b1, b2);
     box.append(head, body, btns);
-
+    return c;
+  }
+  function showPopup(a, eventName, kode) {
+    kode = kode != null ? String(kode) : alertCode(a);
+    const key = String(a.plate || a.imei || '') + '|' + eventName;
+    const id = a.alert_group_id || a.id;
+    const host = cardsHost();
+    const existing = cards.get(key) || snoozed.get(key);
+    if (existing) {
+      existing.count++;
+      existing.a = a;
+      if (id) existing.ids.add(id);
+      if (snoozed.has(key)) return; // sedang ditunda: cukup dihitung, muncul lagi saat waktunya
+      fillCard(existing);
+      existing.box.classList.remove('aj-flash'); void existing.box.offsetWidth; existing.box.classList.add('aj-flash');
+      bringToTop(existing);
+      return;
+    }
+    const c = buildCard(a, eventName, kode, key);
+    if (id) c.ids.add(id);
     fillCard(c);
-    const t = setInterval(() => { if (!document.body.contains(box)) clearInterval(t); else fillCard(c); }, 30000);
     cards.set(key, c);
-    host.prepend(box);
+    host.prepend(c.box);
     layout();
   }
+
+  // ---- Cek apakah event sudah ditindaklanjuti (oleh siapa pun)
+  function isHandledItem(item, comp) {
+    if (!item) return false;
+    if (String(item.status || '').toUpperCase() === 'CLOSED') return true;
+    if (item.audit_result != null && String(item.audit_result).trim() !== '') return true;
+    try { if (comp && comp.isHandled && comp.isHandled(item)) return true; } catch (e) { /* abaikan */ }
+    return false;
+  }
+  function syncHandled(list) {
+    const comp = notifComponent();
+    const byId = new Map();
+    list.forEach((x) => {
+      const id = x.alert_group_id || x.id;
+      if (!id) return;
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id).push(x);
+    });
+    (comp && comp.tableNotificationList || []).forEach((x) => {
+      const id = x.alert_group_id; if (!id) return;
+      if (!byId.has(id)) byId.set(id, []);
+      byId.get(id).push(x);
+    });
+    const done = (c) => c.ids.size > 0 && [...c.ids].every((id) => (byId.get(id) || []).some((x) => isHandledItem(x, comp)));
+    [...cards.values()].forEach((c) => {
+      if (done(c)) { removeCard(c, true); toast('✓ ' + c.eventName + ' (' + (c.a.plate || '') + ') sudah ditindaklanjuti', '#039855'); }
+    });
+    const now = Date.now();
+    [...snoozed.values()].forEach((c) => {
+      if (done(c)) { snoozed.delete(c.key); return; }
+      if (now >= c.snoozeUntil) {
+        snoozed.delete(c.key);
+        const nc = buildCard(c.a, c.eventName, c.kode, c.key);
+        nc.ids = c.ids; nc.count = c.count; nc.firstShown = c.firstShown; nc.reminder = true;
+        fillCard(nc);
+        cards.set(nc.key, nc);
+        cardsHost().prepend(nc.box);
+        layout();
+        beep();
+        notifyDesktop(nc, true);
+      }
+    });
+  }
+
+  // ---- Notifikasi desktop & judul tab berkedip
+  const baseTitle = document.title;
+  let blinkTimer = null;
+  function pageHidden() { return document.hidden || !document.hasFocus(); }
+  function updateTitleBlink() {
+    const n = cards.size;
+    if (NOTIF_DESKTOP && n > 0 && pageHidden()) {
+      if (!blinkTimer) {
+        let on = false;
+        blinkTimer = setInterval(() => {
+          on = !on;
+          document.title = on ? '🔴 (' + cards.size + ') Event belum ditangani' : baseTitle;
+          if (!pageHidden() || cards.size === 0) { clearInterval(blinkTimer); blinkTimer = null; document.title = baseTitle; }
+        }, 1000);
+      }
+    }
+  }
+  function askNotifPermission() {
+    if (!NOTIF_DESKTOP || !('Notification' in window)) return;
+    if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+  }
+  function notifyDesktop(c, reminder) {
+    updateTitleBlink();
+    if (!NOTIF_DESKTOP || !('Notification' in window) || Notification.permission !== 'granted' || !pageHidden()) return;
+    try {
+      const n = new Notification((reminder ? '⏰ Pengingat: ' : '⚠ ') + c.eventName, {
+        body: (c.a.plate || '-') + '\n' + (c.a.alert_text || c.a.title || '') + '\nKlik untuk menindaklanjuti',
+        tag: 'aj-' + c.key,
+        requireInteraction: c.level === 'tinggi',
+      });
+      n.onclick = () => { window.focus(); bringToTop(c); n.close(); };
+    } catch (e) { /* abaikan */ }
+  }
+
   function checkAlerts() {
     let list;
     try { list = collectAlerts(); } catch (e) { return; }
@@ -593,13 +730,18 @@
       if (!id || seen.has(id)) return;
       seen.add(id);
       const kode = alertCode(a);
-      if (popupCodes.has(kode) && String(a.status || '').toUpperCase() !== 'CLOSED') fresh.push([a, kode]);
+      if (popupCodes.has(kode) && !isHandledItem(a)) fresh.push([a, kode]);
     });
     if (!seeded) { seeded = true; return; } // event lama tidak dimunculkan
     if (fresh.length) {
-      fresh.forEach(([a, kode]) => showPopup(a, namaAlert(kode, a)));
+      fresh.forEach(([a, kode]) => {
+        showPopup(a, namaAlert(kode, a), kode);
+        const c = cards.get(String(a.plate || a.imei || '') + '|' + namaAlert(kode, a));
+        if (c) notifyDesktop(c, false);
+      });
       beep();
     }
+    syncHandled(list);
   }
   const timers = [];
   if (POPUP_AKTIF) {
@@ -608,6 +750,8 @@
     fetchAlertTypes();
     checkAlerts();
     timers.push(setInterval(checkAlerts, 2000));
+    timers.push(setInterval(() => { cards.forEach(fillCard); }, 30000));
+    askNotifPermission();
   }
   // ================================================================
 
@@ -631,6 +775,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, version: '1.9' };
-  toast('✓ Template Justifikasi aktif (v1.9)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, version: '2.0' };
+  toast('✓ Template Justifikasi aktif (v2.0)');
 })();
