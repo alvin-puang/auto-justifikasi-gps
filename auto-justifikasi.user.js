@@ -154,7 +154,7 @@
   // ======================= POP-UP EVENT BARU =======================
   const KODE_KE_EVENT = {};
   EVENT_NAMES.forEach((n) => { KODE_KE_EVENT[String(TEMPLATE[n].kode)] = n; });
-  const STORE_KEY = 'autoJustifikasi.popupCodes';
+  const STORE_KEY = 'autoJustifikasi.popupCodes.v2';
   const DEFAULT_CODES = []; // awalnya tidak ada yang dicentang
   function loadCodes() {
     try {
