@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.17
+// @version      2.18
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.17';
+  const VERSI = '2.18';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -705,19 +705,26 @@
     }
     return host;
   }
+  let openKey = null;
+  function waktuEvent(c) {
+    const t = new Date((c.a && (c.a.start_alert || c.a.time)) || NaN).getTime();
+    return isNaN(t) ? (c.firstShown || c.touched || 0) : t;
+  }
   function layout() {
     const host = cardsHost();
-    // urutkan: bahaya tinggi dulu, lalu yang terbaru di atas
-    const rank = { tinggi: 0, sedang: 1, rendah: 2 };
+    // urutkan menurut waktu event: terbaru paling atas, terlama paling bawah
     const list = [...host.children].sort((x, y) => {
       const cx = x.__aj, cy = y.__aj;
       if (!cx || !cy) return 0;
-      return (rank[cx.level] - rank[cy.level]) || (cy.touched - cx.touched);
+      return (waktuEvent(cy) - waktuEvent(cx)) || (cy.touched - cx.touched);
     });
     list.forEach((box) => host.appendChild(box));
+    // kartu yang tampil penuh: yang terakhir diklik / event terbaru; sisanya diringkas 1 baris
+    let buka = list.findIndex((b) => b.__aj && b.__aj.key === openKey);
+    if (buka < 0) buka = 0;
     list.forEach((box, i) => {
-      box.classList.toggle('aj-compact', i > 0);
-      box.style.display = (i <= MAX_RINGKAS || showAll) ? '' : 'none';
+      box.classList.toggle('aj-compact', i !== buka);
+      box.style.display = (i <= MAX_RINGKAS || i === buka || showAll) ? '' : 'none';
     });
     const summary = document.getElementById('aj-summary');
     const more = document.getElementById('aj-more');
@@ -747,8 +754,9 @@
   }
   function bringToTop(c) {
     c.touched = Date.now();
+    openKey = c.key;
     fillCard(c);
-    cardsHost().prepend(c.box);
+    if (!c.box.parentNode) cardsHost().prepend(c.box);
     layout();
   }
   function minutesSince(t) { return Math.max(0, Math.floor((Date.now() - t) / 60000)); }
@@ -846,6 +854,7 @@
     fillCard(c);
     cards.set(key, c);
     host.prepend(c.box);
+    openKey = key;
     layout();
   }
 

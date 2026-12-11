@@ -53,3 +53,7 @@ Klik kotak nopol hitam di pop-up: **Vehicle List GPS** tetap menampilkan semua k
 - Pop-up disembunyikan sementara saat List Notifications, Show Detail, atau form eskalasi terbuka, supaya tidak menutupi isinya. Muncul lagi setelah ditutup.
 - Klik nopol juga berfungsi untuk nopol berakhiran "- GPS".
 - Versi Tampermonkey (@version) disamakan supaya update otomatis jalan.
+
+## v2.18: urutan pop-up
+
+Pop-up diurutkan menurut waktu event: **terbaru paling atas, terlama paling bawah** (sebelumnya event berbahaya didahulukan). Warna tingkat bahaya tetap ada. Kartu yang tampil penuh adalah event terbaru, atau kartu yang terakhir diklik.
