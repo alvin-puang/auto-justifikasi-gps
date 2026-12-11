@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.7
+// @version      2.16
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.15';
+  const VERSI = '2.16';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -498,7 +498,7 @@
   }
   const rapatkan = (t) => String(t || '').toUpperCase().replace(/\s+/g, '');
   async function openVehicleList(a) {
-    const plate = String(a.plate || a.device_name || '').replace(/\s*-\s*ADAS\s*$/i, '').trim();
+    const plate = String(a.plate || a.device_name || '').replace(/\s*-\s*(ADAS|GPS)\s*$/i, '').trim();
     const vm = trackingComponent();
     if (!plate || !vm) { toast('Vehicle List GPS tidak ditemukan di halaman ini.', '#B42318'); return; }
     const sb = document.querySelector('.sidebar');
@@ -945,21 +945,58 @@
     }
     syncHandled(list);
   }
+  const watched = new WeakSet();
+  const unwatchers = [];
+  let checkQueued = false;
+  function queueCheck() {
+    if (checkQueued) return;
+    checkQueued = true;
+    Promise.resolve().then(() => { checkQueued = false; if (window.__autoJustifikasi) checkAlerts(); });
+  }
+  function watchSources() {
+    (function walk(vm, d) {
+      if (!vm || d > 40) return;
+      if (!watched.has(vm)) {
+        const keys = ['alertGroupItems', 'notificationList'].filter((k) => Array.isArray((vm.$data || {})[k]));
+        if (vm.$props && Array.isArray(vm.$props.newNotification)) keys.push('newNotification');
+        if (keys.length) {
+          watched.add(vm);
+          keys.forEach((k) => { try { unwatchers.push(vm.$watch(k, queueCheck)); } catch (e) { /* abaikan */ } });
+        }
+      }
+      (vm.$children || []).forEach((c) => walk(c, d + 1));
+    })(rootVm(), 0);
+  }
   const timers = [];
   if (POPUP_AKTIF) {
     ensureGear();
     timers.push(setInterval(ensureGear, 3000));
     // Posisi pop-up diperbarui setiap frame layar supaya ikut bergerak bersamaan dengan menu kiri (tanpa jeda).
     let rafOn = true;
+    let notifCache = null;
     (function follow() {
       if (!rafOn) return;
-      if (stack && document.body.contains(stack) && stack.childElementCount) ensureStack();
+      if (stack && document.body.contains(stack) && stack.childElementCount) {
+        ensureStack();
+        // Saat jendela aplikasi (List Notifications, Show Detail / Incident Center, form eskalasi) terbuka, pop-up disembunyikan
+        // supaya tidak menutupi isinya. Muncul lagi otomatis setelah jendela ditutup.
+        const modal = [...document.querySelectorAll('.con-vs-popup')].some((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
+        if (!notifCache || Date.now() - notifCache.t > 1000) notifCache = { t: Date.now(), c: notifComponent() };
+        const drawer = !!(notifCache.c && notifCache.c.tableDrawer); // List Notifications terbuka
+        const want = modal || drawer ? 'none' : '';
+        if (stack.style.display !== want) stack.style.display = want;
+      }
       requestAnimationFrame(follow);
     })();
     timers.push({ stopRaf: () => { rafOn = false; } });
     fetchAlertTypes();
     checkAlerts();
     timers.push(setInterval(checkAlerts, 2000));
+    // Daftar notifikasi aplikasi hanya menyimpan ~20 event terbaru (kadang < 1 menit saat ramai).
+    // Supaya tidak ada yang terlewat, setiap perubahan daftar langsung diperiksa (tidak menunggu timer,
+    // yang diperlambat Chrome saat tab tidak dilihat).
+    watchSources();
+    timers.push(setInterval(watchSources, 3000));
     timers.push(setInterval(() => { if (snoozeListOpen) renderSnoozeList(); }, 1000));
     timers.push(setInterval(() => { cards.forEach(fillCard); }, 30000));
     askNotifPermission();
@@ -975,6 +1012,7 @@
 
   // Tombol ✕: matikan semua fitur & bersihkan halaman. Klik bookmark lagi untuk mengaktifkan.
   function shutdown() {
+    unwatchers.forEach((u) => { try { u(); } catch (e) { /* abaikan */ } });
     timers.forEach((t) => (t && t.stopRaf ? t.stopRaf() : clearInterval(t)));
     clearInterval(highlightTimer);
     clearInterval(blinkTimer); document.title = baseTitle;

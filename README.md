@@ -46,3 +46,10 @@ Bisa dimatikan di pengaturan (⚙ di gear pop-up): hilangkan centang "Notif ADAS
 ## v2.15: klik nopol → Vehicle List GPS
 
 Klik kotak nopol hitam di pop-up untuk mencari kendaraan itu di **Vehicle List GPS** (panel kanan dibuka bila tertutup). Barisnya otomatis dipilih, peta fokus ke kendaraan, dan info kendaraan terbuka. Untuk kembali ke daftar semua kendaraan, klik ✕ di kolom pencarian Vehicle List.
+
+## v2.16: hasil review
+
+- Event dipantau langsung setiap kali daftar notifikasi aplikasi berubah (bukan hanya tiap 2 detik), jadi tidak ada yang terlewat walau notifikasi ramai atau tab sedang tidak dilihat. Diuji: 23 dari 23 event baru tertangkap dalam 51 detik.
+- Pop-up disembunyikan sementara saat List Notifications, Show Detail, atau form eskalasi terbuka, supaya tidak menutupi isinya. Muncul lagi setelah ditutup.
+- Klik nopol juga berfungsi untuk nopol berakhiran "- GPS".
+- Versi Tampermonkey (@version) disamakan supaya update otomatis jalan.
