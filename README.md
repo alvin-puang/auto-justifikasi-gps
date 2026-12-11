@@ -42,3 +42,7 @@ Untuk event **ADAS** Yawning, Micro Sleep, Seat-Belt, Phone, dan Smoking, tombol
 
 Bisa dimatikan di pengaturan (⚙ di gear pop-up): hilangkan centang "Notif ADAS … langsung dijalankan di CCTV Auto Pilot".
 
+
+## v2.15: klik nopol → Vehicle List GPS
+
+Klik kotak nopol hitam di pop-up untuk mencari kendaraan itu di **Vehicle List GPS** (panel kanan dibuka bila tertutup). Barisnya otomatis dipilih, peta fokus ke kendaraan, dan info kendaraan terbuka. Untuk kembali ke daftar semua kendaraan, klik ✕ di kolom pencarian Vehicle List.

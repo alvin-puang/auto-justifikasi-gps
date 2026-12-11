@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.14';
+  const VERSI = '2.15';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -483,6 +483,49 @@
     }, 300);
   }
 
+  // ---- Klik nopol di pop-up: cari kendaraan di Vehicle List GPS (sama seperti mengetik nopol + Enter),
+  // lalu klik barisnya supaya peta fokus ke kendaraan dan info kendaraan terbuka.
+  function trackingComponent() {
+    const el = document.querySelector('.tracking-table-page');
+    if (el && el.__vue__ && typeof el.__vue__.search === 'function') return el.__vue__;
+    let found = null;
+    (function walk(vm, d) {
+      if (!vm || d > 40 || found) return;
+      if (typeof vm.search === 'function' && typeof vm.toggleSidebar === 'function' && 'temp_keyword' in (vm.$data || {})) { found = vm; return; }
+      (vm.$children || []).forEach((ch) => walk(ch, d + 1));
+    })(rootVm(), 0);
+    return found;
+  }
+  const rapatkan = (t) => String(t || '').toUpperCase().replace(/\s+/g, '');
+  async function openVehicleList(a) {
+    const plate = String(a.plate || a.device_name || '').replace(/\s*-\s*ADAS\s*$/i, '').trim();
+    const vm = trackingComponent();
+    if (!plate || !vm) { toast('Vehicle List GPS tidak ditemukan di halaman ini.', '#B42318'); return; }
+    const sb = document.querySelector('.sidebar');
+    if (sb) {
+      const r = sb.getBoundingClientRect();
+      if (r.width < 100 || r.left > window.innerWidth - 60) { try { vm.toggleSidebar(); } catch (e) { /* abaikan */ } }
+    }
+    toast('🔍 Mencari ' + plate + ' di Vehicle List GPS…');
+    try {
+      if (vm.keyword) vm.keyword = null;
+      vm.temp_keyword = plate;
+      await vm.search(plate);
+    } catch (e) { toast('Pencarian kendaraan gagal.', '#B42318'); return; }
+    const list = vm.searchList || [];
+    const cocok = list.filter((x) => [x.plate, x.device_name, x.label].some((v) => rapatkan(v).startsWith(rapatkan(plate))));
+    const pilih = cocok.find((x) => /\(plate\)/i.test(x.label || '')) || cocok[0] || (list.length === 1 ? list[0] : null);
+    if (!pilih) { toast(plate + ' tidak ditemukan di Vehicle List GPS.', '#B54708'); return; }
+    const kw = vm.keyword;
+    if (!kw || String(kw.value) !== String(pilih.value)) vm.keyword = pilih;
+    const t0 = Date.now();
+    const w = setInterval(() => {
+      const row = [...document.querySelectorAll('.sidebar tr.vehicle-table-row')].find((r) => rapatkan(r.textContent).includes(rapatkan(plate)));
+      if (row) { clearInterval(w); row.click(); row.scrollIntoView({ block: 'nearest' }); }
+      else if (Date.now() - t0 > 8000) clearInterval(w);
+    }, 300);
+  }
+
   function openMonitoringPanel() {
     const panelOpen = [...document.querySelectorAll('div')].some((d) => d.offsetParent !== null && d.childElementCount < 4 && /^\s*Monitoring Event\s*$/.test(d.textContent));
     if (panelOpen) return;
@@ -509,7 +552,7 @@
       .aj-x{background:rgba(255,255,255,.18);border:none;color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:13px;flex:none}
       .aj-x:hover{background:rgba(255,255,255,.35)}
       .aj-body{padding:12px 14px 4px;font-size:13px;color:#344054}
-      .aj-plate{display:inline-block;background:#101828;color:#fff;font-weight:700;letter-spacing:.5px;padding:4px 10px;border-radius:6px;font-size:13px;margin-bottom:8px}
+      .aj-plate{cursor:pointer;transition:background .15s}.aj-plate:hover{background:#1849A9}.aj-plate::after{content:' 🔍';font-size:11px}.aj-plate{display:inline-block;background:#101828;color:#fff;font-weight:700;letter-spacing:.5px;padding:4px 10px;border-radius:6px;font-size:13px;margin-bottom:8px}
       .aj-row{display:flex;gap:6px;margin:3px 0;line-height:1.4}
       .aj-row i{font-style:normal;width:18px;flex:none;text-align:center}
       .aj-note{margin:8px 0 0;padding:6px 10px;background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;color:#B54708;font-size:12px}
@@ -727,6 +770,8 @@
     const c = { key, box, count: 1, a, ids: new Set(), eventName, kode, level, tb, badge, sub, plate, rows, firstShown: Date.now(), touched: Date.now() };
     box.__aj = c;
     x.addEventListener('click', (e) => { e.stopPropagation(); snoozeCard(c); }); // ✕ = Nanti
+    plate.title = 'Klik untuk buka kendaraan ini di Vehicle List GPS';
+    plate.addEventListener('click', (e) => { e.stopPropagation(); openVehicleList(c.a); });
     head.addEventListener('click', () => { if (box.classList.contains('aj-compact')) bringToTop(c); });
     const btns = document.createElement('div');
     btns.className = 'aj-btns';
@@ -942,6 +987,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, openVehicleList, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
   toast('✓ Template Justifikasi aktif (v' + VERSI + ')');
 })();
