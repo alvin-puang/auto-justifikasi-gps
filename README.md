@@ -1,6 +1,8 @@
 # Template Justifikasi GPS
 
-Mengisi otomatis kolom **JUSTIFIKASI** untuk event **Blackzone Alarm, Idle Report, Idle Time, Max Parking** di ElnusaGPS / PetrofinGPS, plus tombol cepat untuk ganti alasan, dan **pop-up + bunyi** setiap ada event baru dari 4 jenis itu (event lama tidak dimunculkan). Skrip **tidak pernah menekan Simpan**: operator tetap menindaklanjuti dan submit sendiri. Event lain tidak disentuh.
+Mengisi otomatis kolom **JUSTIFIKASI** untuk event **Blackzone Alarm, Idle Report, Idle Time, Max Parking** di ElnusaGPS / PetrofinGPS, plus tombol cepat untuk ganti alasan, dan **pop-up + bunyi** setiap ada event baru dari 4 jenis itu (event lama tidak dimunculkan).
+
+Alert type yang dimunculkan sebagai pop-up bisa dipilih sendiri lewat tombol **🔔 Pop-up** di kanan bawah halaman (centang → Simpan). Pilihan tersimpan di browser. Skrip **tidak pernah menekan Simpan**: operator tetap menindaklanjuti dan submit sendiri. Event lain tidak disentuh.
 
 ## Pasang lewat bookmark (selalu versi terbaru)
 1. Tampilkan bookmark bar (Ctrl+Shift+B), klik kanan → *Add page...* / *Tambah halaman*.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      1.3
+// @version      1.4
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -154,6 +154,111 @@
   // ======================= POP-UP EVENT BARU =======================
   const KODE_KE_EVENT = {};
   EVENT_NAMES.forEach((n) => { KODE_KE_EVENT[String(TEMPLATE[n].kode)] = n; });
+  const STORE_KEY = 'autoJustifikasi.popupCodes';
+  const DEFAULT_CODES = EVENT_NAMES.map((n) => String(TEMPLATE[n].kode));
+  function loadCodes() {
+    try {
+      const v = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (Array.isArray(v)) return new Set(v.map(String));
+    } catch (e) { /* abaikan */ }
+    return new Set(DEFAULT_CODES);
+  }
+  let popupCodes = loadCodes();
+  function saveCodes(set) {
+    popupCodes = new Set(set);
+    localStorage.setItem(STORE_KEY, JSON.stringify([...popupCodes]));
+    updateGearLabel();
+  }
+  // Daftar alert type diambil dari filter "Alert Type" milik aplikasi.
+  function alertTypeList() {
+    let opts = null;
+    (function walk(vm, d) {
+      if (!vm || d > 40 || opts) return;
+      const o = vm.$data && vm.$data.alertTypeOptions;
+      if (Array.isArray(o) && o.length) { opts = o; return; }
+      (vm.$children || []).forEach((c) => walk(c, d + 1));
+    })(rootVm(), 0);
+    const list = (opts || []).map((o) => ({ kode: String(o.value), nama: String(o.label || '').trim() }));
+    EVENT_NAMES.forEach((n) => {
+      if (!list.some((x) => x.kode === String(TEMPLATE[n].kode))) list.push({ kode: String(TEMPLATE[n].kode), nama: n });
+    });
+    return list.sort((a, b) => a.nama.localeCompare(b.nama));
+  }
+  function namaAlert(kode, a) {
+    if (KODE_KE_EVENT[kode]) return KODE_KE_EVENT[kode];
+    const hit = alertTypeList().find((x) => x.kode === kode);
+    return hit ? hit.nama : (a && (a.alert_text || a.title)) || ('Alert ' + kode);
+  }
+
+  // ---- Tombol & panel pengaturan pop-up ----
+  let gear = null;
+  function updateGearLabel() {
+    if (gear) gear.textContent = '🔔 Pop-up: ' + popupCodes.size + ' alert';
+  }
+  function openSettings() {
+    const old = document.getElementById('aj-settings');
+    if (old) { old.remove(); return; }
+    const list = alertTypeList();
+    const chosen = new Set(popupCodes);
+    const wrap = document.createElement('div');
+    wrap.id = 'aj-settings';
+    wrap.style.cssText = 'position:fixed;bottom:64px;right:16px;z-index:2147483647;width:340px;max-height:70vh;display:flex;flex-direction:column;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.3);font:13px system-ui,sans-serif;color:#161B22;';
+    const head = document.createElement('div');
+    head.style.cssText = 'padding:12px 14px;border-bottom:1px solid #EAECF0;';
+    head.innerHTML = '<div style="font-weight:700;font-size:15px;color:#004AAD">Pilih alert untuk pop-up</div><div style="color:#667085;font-size:12px;margin-top:2px">Tersimpan di browser ini.</div>';
+    const search = document.createElement('input');
+    search.placeholder = 'Cari alert type...';
+    search.style.cssText = 'margin-top:8px;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #D0D5DD;border-radius:6px;';
+    head.appendChild(search);
+    const body = document.createElement('div');
+    body.style.cssText = 'overflow:auto;padding:6px 14px;flex:1;';
+    const rows = list.map((x) => {
+      const lab = document.createElement('label');
+      lab.style.cssText = 'display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = chosen.has(x.kode);
+      cb.addEventListener('change', () => { cb.checked ? chosen.add(x.kode) : chosen.delete(x.kode); });
+      const t = document.createElement('span');
+      t.textContent = x.nama + (KODE_KE_EVENT[x.kode] ? '  ★' : '');
+      lab.append(cb, t);
+      body.appendChild(lab);
+      return { lab, cb, x };
+    });
+    search.addEventListener('input', () => {
+      const q = search.value.toLowerCase();
+      rows.forEach((r) => { r.lab.style.display = r.x.nama.toLowerCase().includes(q) ? 'flex' : 'none'; });
+    });
+    const foot = document.createElement('div');
+    foot.style.cssText = 'display:flex;gap:6px;padding:10px 14px;border-top:1px solid #EAECF0;';
+    const mk = (label, primary, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.style.cssText = 'flex:1;border-radius:6px;padding:6px;cursor:pointer;font-weight:600;font-size:12px;' + (primary ? 'background:#004AAD;color:#fff;border:none;' : 'background:#fff;color:#004AAD;border:1px solid #004AAD;');
+      b.addEventListener('click', fn);
+      return b;
+    };
+    const setAll = (on) => rows.forEach((r) => { if (r.lab.style.display !== 'none') { r.cb.checked = on; on ? chosen.add(r.x.kode) : chosen.delete(r.x.kode); } });
+    foot.append(
+      mk('Semua', false, () => setAll(true)),
+      mk('Kosongkan', false, () => setAll(false)),
+      mk('Simpan', true, () => { saveCodes(chosen); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan'); })
+    );
+    const note = document.createElement('div');
+    note.style.cssText = 'padding:0 14px 10px;color:#667085;font-size:11px;';
+    note.textContent = '★ = punya justifikasi otomatis.';
+    wrap.append(head, body, foot, note);
+    document.body.appendChild(wrap);
+    search.focus();
+  }
+  function ensureGear() {
+    if (gear && document.body.contains(gear)) return;
+    gear = document.createElement('button');
+    gear.type = 'button';
+    gear.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483646;background:#004AAD;color:#fff;border:none;border-radius:999px;padding:8px 14px;font:600 12px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25);';
+    gear.addEventListener('click', openSettings);
+    document.body.appendChild(gear);
+    updateGearLabel();
+  }
   const seen = new Set();
   let seeded = false;
   let stack = null;
@@ -230,7 +335,7 @@
     });
     const note = document.createElement('div');
     note.style.cssText = 'margin-top:6px;color:#475467;font-size:12px;';
-    note.textContent = 'Wajib ditindaklanjuti. Justifikasi default: ' + TEMPLATE[eventName].default;
+    note.textContent = TEMPLATE[eventName] ? 'Wajib ditindaklanjuti. Justifikasi default: ' + TEMPLATE[eventName].default : 'Wajib ditindaklanjuti.';
     const btns = document.createElement('div');
     btns.style.cssText = 'display:flex;gap:8px;margin-top:10px;';
     const mk = (label, primary, fn) => {
@@ -255,16 +360,18 @@
       const id = a.alert_group_id || a.id;
       if (!id || seen.has(id)) return;
       seen.add(id);
-      const ev = KODE_KE_EVENT[alertCode(a)];
-      if (ev && String(a.status || '').toUpperCase() !== 'CLOSED') fresh.push([a, ev]);
+      const kode = alertCode(a);
+      if (popupCodes.has(kode) && String(a.status || '').toUpperCase() !== 'CLOSED') fresh.push([a, kode]);
     });
     if (!seeded) { seeded = true; return; } // event lama tidak dimunculkan
     if (fresh.length) {
-      fresh.forEach(([a, ev]) => showPopup(a, ev));
+      fresh.forEach(([a, kode]) => showPopup(a, namaAlert(kode, a)));
       beep();
     }
   }
   if (POPUP_AKTIF) {
+    ensureGear();
+    setInterval(ensureGear, 3000);
     checkAlerts();
     setInterval(checkAlerts, 2000);
   }
@@ -276,6 +383,6 @@
 
   new MutationObserver(scanAll).observe(document.body, { childList: true, subtree: true });
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, version: '1.3' };
-  toast('✓ Template Justifikasi aktif (v1.3)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, version: '1.4' };
+  toast('✓ Template Justifikasi aktif (v1.4)');
 })();
