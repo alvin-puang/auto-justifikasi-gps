@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      1.2
-// @description  Mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
+// @version      1.3
+// @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
 // @run-at       document-idle
@@ -48,6 +48,9 @@
       pilihan: ['AMT IZIN ISTIRAHAT', 'MT di Pool', 'DEPOT', 'SPBU Tujuan', 'PERBAIKAN/ MENUJU BENGKEL', 'Rest area'],
     },
   };
+  // Pop-up saat event baru masuk (untuk 4 event di atas)
+  const POPUP_AKTIF = true;
+  const POPUP_BUNYI = true; // bunyi "beep" saat pop-up muncul
   // ===============================================================
 
   const EVENT_NAMES = Object.keys(TEMPLATE);
@@ -148,12 +151,131 @@
     if (!vm.justification) setJustification(vm, TEMPLATE[eventName].default, bar.lastChild);
   }
 
+  // ======================= POP-UP EVENT BARU =======================
+  const KODE_KE_EVENT = {};
+  EVENT_NAMES.forEach((n) => { KODE_KE_EVENT[String(TEMPLATE[n].kode)] = n; });
+  const seen = new Set();
+  let seeded = false;
+  let stack = null;
+
+  function rootVm() {
+    const el = document.querySelector('#app');
+    return el && el.__vue__;
+  }
+  function collectAlerts() {
+    const out = [];
+    (function walk(vm, d) {
+      if (!vm || d > 40) return;
+      const data = vm.$data || {};
+      for (const key of ['alertGroupItems', 'notificationList']) {
+        if (Array.isArray(data[key])) out.push(...data[key]);
+      }
+      (vm.$children || []).forEach((c) => walk(c, d + 1));
+    })(rootVm(), 0);
+    return out;
+  }
+  function alertCode(a) {
+    if (a.alert != null && typeof a.alert !== 'object') return String(a.alert);
+    if (a.alert_code != null) return String(a.alert_code);
+    const g = typeof a.alert_group_id === 'string' && a.alert_group_id.match(/^[^-]+-(\d+)-/);
+    return g ? g[1] : '';
+  }
+  function fmtTime(t) {
+    const d = new Date(t);
+    return isNaN(d) ? (t || '') : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function beep() {
+    if (!POPUP_BUNYI) return;
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25].forEach((at) => {
+        const o = ctx.createOscillator(); const g = ctx.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.2, ctx.currentTime + at);
+        o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 0.15);
+      });
+    } catch (e) { /* abaikan */ }
+  }
+  function openMonitoringPanel() {
+    const panelOpen = [...document.querySelectorAll('div')].some((d) => d.offsetParent !== null && d.childElementCount < 4 && /^\s*Monitoring Event\s*$/.test(d.textContent));
+    if (panelOpen) return;
+    const btn = document.querySelector('.btn-alert-monitoring');
+    if (btn) btn.click();
+  }
+  function ensureStack() {
+    if (stack && document.body.contains(stack)) return stack;
+    stack = document.createElement('div');
+    stack.style.cssText = 'position:fixed;top:70px;right:16px;z-index:2147483646;display:flex;flex-direction:column;gap:10px;width:320px;max-height:80vh;overflow:auto;font-family:system-ui,sans-serif;';
+    document.body.appendChild(stack);
+    return stack;
+  }
+  function showPopup(a, eventName) {
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#fff;border-left:6px solid #D92D20;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);padding:12px 14px;font-size:13px;color:#161B22;';
+    const h = document.createElement('div');
+    h.style.cssText = 'font-weight:700;font-size:15px;color:#D92D20;margin-bottom:4px;';
+    h.textContent = '⚠ ' + eventName;
+    const body = document.createElement('div');
+    body.style.cssText = 'line-height:1.5;';
+    const rows = [
+      ['Kendaraan', a.plate || a.device_name || a.imei || '-'],
+      ['Mulai', fmtTime(a.start_alert || a.time)],
+      ['Alert', a.alert_text || a.title || '-'],
+    ];
+    rows.forEach(([k, v]) => {
+      const r = document.createElement('div');
+      const b = document.createElement('b'); b.textContent = k + ': ';
+      r.append(b, document.createTextNode(v));
+      body.appendChild(r);
+    });
+    const note = document.createElement('div');
+    note.style.cssText = 'margin-top:6px;color:#475467;font-size:12px;';
+    note.textContent = 'Wajib ditindaklanjuti. Justifikasi default: ' + TEMPLATE[eventName].default;
+    const btns = document.createElement('div');
+    btns.style.cssText = 'display:flex;gap:8px;margin-top:10px;';
+    const mk = (label, primary, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label;
+      b.style.cssText = 'flex:1;border-radius:6px;padding:6px 8px;cursor:pointer;font-weight:600;font-size:12px;' + (primary ? 'background:#004AAD;color:#fff;border:none;' : 'background:#fff;color:#004AAD;border:1px solid #004AAD;');
+      b.addEventListener('click', fn);
+      return b;
+    };
+    btns.append(
+      mk('Buka Monitoring Event', true, () => { openMonitoringPanel(); box.remove(); }),
+      mk('Tutup', false, () => box.remove())
+    );
+    box.append(h, body, note, btns);
+    ensureStack().prepend(box);
+  }
+  function checkAlerts() {
+    let list;
+    try { list = collectAlerts(); } catch (e) { return; }
+    const fresh = [];
+    list.forEach((a) => {
+      const id = a.alert_group_id || a.id;
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const ev = KODE_KE_EVENT[alertCode(a)];
+      if (ev && String(a.status || '').toUpperCase() !== 'CLOSED') fresh.push([a, ev]);
+    });
+    if (!seeded) { seeded = true; return; } // event lama tidak dimunculkan
+    if (fresh.length) {
+      fresh.forEach(([a, ev]) => showPopup(a, ev));
+      beep();
+    }
+  }
+  if (POPUP_AKTIF) {
+    checkAlerts();
+    setInterval(checkAlerts, 2000);
+  }
+  // ================================================================
+
   function scanAll() {
     document.querySelectorAll('.cc-escalation-form').forEach(handleForm);
   }
 
   new MutationObserver(scanAll).observe(document.body, { childList: true, subtree: true });
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, version: '1.2' };
-  toast('✓ Template Justifikasi aktif (v1.2)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, version: '1.3' };
+  toast('✓ Template Justifikasi aktif (v1.3)');
 })();
