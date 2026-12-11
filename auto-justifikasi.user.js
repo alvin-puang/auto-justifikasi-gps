@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.6
+// @version      2.7
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.6';
+  const VERSI = '2.7';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -628,7 +628,7 @@
     const sub = document.createElement('span');
     title.append(line, sub);
     const x = document.createElement('button');
-    x.className = 'aj-x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Tutup (tidak diingatkan lagi)';
+    x.className = 'aj-x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Tutup sementara (muncul lagi ' + NANTI_MENIT + ' menit lagi)';
     head.append(icon, title, x);
 
     const body = document.createElement('div');
@@ -641,7 +641,7 @@
 
     const c = { key, box, count: 1, a, ids: new Set(), eventName, kode, level, tb, badge, sub, plate, rows, firstShown: Date.now(), touched: Date.now() };
     box.__aj = c;
-    x.addEventListener('click', (e) => { e.stopPropagation(); removeCard(c, true); });
+    x.addEventListener('click', (e) => { e.stopPropagation(); snoozeCard(c); }); // ✕ = Nanti
     head.addEventListener('click', () => { if (box.classList.contains('aj-compact')) bringToTop(c); });
     const btns = document.createElement('div');
     btns.className = 'aj-btns';
