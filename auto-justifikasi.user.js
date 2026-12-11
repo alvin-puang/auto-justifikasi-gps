@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.5
+// @version      2.6
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.5';
+  const VERSI = '2.6';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -377,7 +377,7 @@
     let lastRow = null;
     highlightTimer = setInterval(() => {
       tries++;
-      if (!comp.tableDrawer || tries > 240) { // berhenti saat ditutup / setelah 2 menit
+      if (!comp.tableDrawer) { // penanda kuning bertahan sampai List Notifications ditutup
         clearInterval(highlightTimer);
         if (lastRow) { lastRow.style.background = ''; lastRow.style.outline = ''; }
         return;
