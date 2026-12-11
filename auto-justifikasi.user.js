@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.19
+// @version      2.20
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.19';
+  const VERSI = '2.20';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -61,6 +61,14 @@
     high: { nama: 'HIGH', kode: ['154', '351', '151', '6', '8'] }, // Merokok, Black Zone, Telepon, Overspeed, Overspeed Instant
     medium: { nama: 'MEDIUM', kode: ['149', '313'] }, // Seatbelt, Parking / Max Parking
     priority: { nama: 'PRIORITY', kode: ['315', '415'] }, // Idling (Idle Report), Idle Time
+  };
+  // SLA tindak lanjut (menit) per kode alert, dihitung dari waktu event (Start Alert).
+  // Event di luar tabel memakai TUNGGU_MENIT.
+  const SLA_MENIT = {
+    '402': 1, '160': 1, '314': 2, // Micro Sleep, Yawning, Over Driving
+    '154': 2, '351': 2, '151': 3, '6': 1, '8': 3, // Merokok, Black Zone, Telepon, Overspeed, Overspeed Instant (<3)
+    '149': 3, '313': 4, // Seatbelt, Parking / Max Parking
+    '315': 4, '415': 7, // Idling, Idle Time (<7)
   };
   // ===============================================================
 
@@ -166,10 +174,15 @@
   const KODE_KE_EVENT = {};
   EVENT_NAMES.forEach((n) => { KODE_KE_EVENT[String(TEMPLATE[n].kode)] = n; });
   const STORE_KEY = 'autoJustifikasi.popupCodes.v2';
-  const DEFAULT_CODES = []; // awalnya tidak ada yang dicentang
+  const DEFAULT_CODES = ['402', '160', '314', '154', '351', '151', '6', '8', '149', '313', '315', '415']; // event di tabel SLA
   function loadCodes() {
     try {
       const v = JSON.parse(localStorage.getItem(STORE_KEY));
+      // Sekali saja: pengaturan yang masih kosong diisi otomatis dengan event tabel SLA.
+      if (!localStorage.getItem('autoJustifikasi.slaDefault.v1')) {
+        localStorage.setItem('autoJustifikasi.slaDefault.v1', '1');
+        if (!Array.isArray(v) || v.length === 0) { localStorage.setItem(STORE_KEY, JSON.stringify(DEFAULT_CODES)); return new Set(DEFAULT_CODES); }
+      }
       if (Array.isArray(v)) return new Set(v.map(String));
     } catch (e) { /* abaikan */ }
     return new Set(DEFAULT_CODES);
@@ -289,6 +302,7 @@
       wrap.appendChild(nb);
     }
     foot.append(
+      mk('Tabel SLA', false, () => rows.forEach((r) => { const on = DEFAULT_CODES.includes(r.x.kode); r.cb.checked = on; on ? chosen.add(r.x.kode) : chosen.delete(r.x.kode); })),
       mk('Semua', false, () => setAll(true)),
       mk('Kosongkan', false, () => setAll(false)),
       mk('Simpan', true, () => { saveCodes(chosen); wrap.remove(); toast('✓ Pop-up untuk ' + chosen.size + ' alert type disimpan'); })
@@ -763,20 +777,27 @@
     if (!c.box.parentNode) cardsHost().prepend(c.box);
     layout();
   }
-  function minutesSince(t) { return Math.max(0, Math.floor((Date.now() - t) / 60000)); }
+  const mmss = (det) => Math.floor(det / 60) + ':' + String(det % 60).padStart(2, '0');
+  function slaOf(c) { return SLA_MENIT[String(c.kode)] || TUNGGU_MENIT; }
+  function waktuMulaiSla(a) {
+    const t = new Date(a && (a.start_alert || a.time)).getTime();
+    return isNaN(t) || t > Date.now() ? Date.now() : t;
+  }
   function fillCard(c) {
     const a = c.a;
     const when = a.start_alert || a.time;
     c.tb.textContent = c.eventName;
     c.badge.textContent = c.count > 1 ? '×' + c.count : '';
     c.badge.style.display = c.count > 1 ? '' : 'none';
-    const waited = minutesSince(c.firstShown);
+    const sla = slaOf(c);
+    const sisa = Math.round((c.slaStart + sla * 60000 - Date.now()) / 1000); // detik
+    const lewat = sisa < 0;
     c.sub.textContent = (a.plate || a.device_name || a.imei || '-') + ' • ' + (c.reminder ? 'pengingat • ' : '') + relTime(when);
     const w = document.createElement('span');
     w.className = 'aj-wait';
-    w.textContent = '⏱ ' + waited + ' mnt';
+    w.textContent = lewat ? '⚠ lewat ' + mmss(-sisa) : '⏱ sisa ' + mmss(sisa);
     c.sub.appendChild(w);
-    c.box.classList.toggle('aj-late', waited >= TUNGGU_MENIT);
+    c.box.classList.toggle('aj-late', lewat);
     c.plate.textContent = a.plate || a.device_name || a.imei || '-';
     c.rows.innerHTML = '';
     const row = (ic, text) => {
@@ -789,7 +810,7 @@
     row('🕒', fmtTime(when) + (c.count > 1 ? '  (muncul ' + c.count + 'x)' : ''));
     row('🔔', a.alert_text || a.title);
     row('📍', a.address);
-    row('⏱', 'Menunggu tindak lanjut ' + waited + ' menit' + (waited >= TUNGGU_MENIT ? ' — segera tangani!' : ''));
+    row('⏱', 'SLA ' + sla + ' menit • ' + (lewat ? 'LEWAT SLA ' + mmss(-sisa) + ' — segera tangani!' : 'sisa ' + mmss(sisa)));
   }
   function buildCard(a, eventName, kode, key) {
     const box = document.createElement('div');
@@ -820,7 +841,7 @@
     note.textContent = 'Wajib ditindaklanjuti';
     body.append(plate, rows, note);
 
-    const c = { key, box, count: 1, a, ids: new Set(), eventName, kode, level, tb, badge, sub, plate, rows, firstShown: Date.now(), touched: Date.now() };
+    const c = { key, box, count: 1, a, ids: new Set(), eventName, kode, level, tb, badge, sub, plate, rows, firstShown: Date.now(), touched: Date.now(), slaStart: waktuMulaiSla(a) };
     box.__aj = c;
     x.addEventListener('click', (e) => { e.stopPropagation(); snoozeCard(c); }); // ✕ = Nanti
     plate.title = 'Klik untuk buka kendaraan ini di Vehicle List GPS';
@@ -899,7 +920,7 @@
   function unsnooze(c) {
     snoozed.delete(c.key);
     const nc = buildCard(c.a, c.eventName, c.kode, c.key);
-    nc.ids = c.ids; nc.count = c.count; nc.firstShown = c.firstShown; nc.reminder = true;
+    nc.ids = c.ids; nc.count = c.count; nc.firstShown = c.firstShown; nc.reminder = true; nc.slaStart = c.slaStart;
     fillCard(nc);
     cards.set(nc.key, nc);
     cardsHost().prepend(nc.box);
@@ -1052,7 +1073,7 @@
     watchSources();
     timers.push(setInterval(watchSources, 3000));
     timers.push(setInterval(() => { if (snoozeListOpen) renderSnoozeList(); }, 1000));
-    timers.push(setInterval(() => { cards.forEach(fillCard); }, 30000));
+    timers.push(setInterval(() => { cards.forEach(fillCard); updateTitleBlink(); }, 1000)); // hitung mundur SLA
     askNotifPermission();
   }
   // ================================================================

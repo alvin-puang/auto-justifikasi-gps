@@ -69,3 +69,8 @@ Pop-up diurutkan menurut waktu event: **terbaru paling atas, terlama paling bawa
 | (di luar tabel) | biru | event lain |
 
 Nama level tampil kecil di sebelah judul pop-up. Ubah daftar `LEVEL` di bagian PENGATURAN skrip bila tabelnya berubah.
+
+## v2.20: hitung mundur SLA + pilihan awal tabel SLA
+
+- Setiap pop-up menampilkan hitung mundur SLA dari waktu event (Start Alert): "⏱ sisa 0:54". Lewat SLA: "⚠ lewat 0:21", kartu berkedip merah. SLA per event diatur di `SLA_MENIT` (event di luar tabel: 5 menit).
+- Pilihan alert awal = 12 kode event tabel SLA. Pengaturan yang masih kosong otomatis diisi sekali. Tombol **Tabel SLA** di pengaturan mengembalikan pilihan ke standar ini.
