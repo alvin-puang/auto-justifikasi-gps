@@ -420,8 +420,9 @@
       document.body.appendChild(stack);
     }
     // Posisi: sisi kiri, tepat di sebelah menu samping aplikasi, di bawah tombol Monitoring Mode.
-    const nav = document.querySelector('.nav-menu, .v-nav-menu, .vs-sidebar');
-    const left = nav ? Math.round(nav.getBoundingClientRect().right) + 16 : 80;
+    const map = document.querySelector('.leaflet-container');
+    const mapLeft = map ? Math.round(map.getBoundingClientRect().left) : 0;
+    const left = (mapLeft > 0 ? mapLeft : 80) + 12;
     const btns = document.querySelector('.map-topleft-buttons');
     const top = btns ? Math.round(btns.getBoundingClientRect().bottom) + 12 : 80;
     stack.style.left = left + 'px';
