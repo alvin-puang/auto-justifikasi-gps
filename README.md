@@ -74,3 +74,12 @@ Nama level tampil kecil di sebelah judul pop-up. Ubah daftar `LEVEL` di bagian P
 
 - Setiap pop-up menampilkan hitung mundur SLA dari waktu event (Start Alert): "⏱ sisa 0:54". Lewat SLA: "⚠ lewat 0:21", kartu berkedip merah. SLA per event diatur di `SLA_MENIT` (event di luar tabel: 5 menit).
 - Pilihan alert awal = 12 kode event tabel SLA. Pengaturan yang masih kosong otomatis diisi sekali. Tombol **Tabel SLA** di pengaturan mengembalikan pilihan ke standar ini.
+
+## v2.21: rekap Excel
+
+Setiap event yang muncul sebagai pop-up dicatat di browser ini (disimpan 7 hari). Di pengaturan pop-up pilih periode (Shift ini / 24 jam terakhir / 7 hari terakhir) lalu klik **📊 Download Rekap Excel**. Isi file:
+
+- **Ringkasan**: per shift dan per event: total, Dalam SLA, Lewat SLA, Belum ditindaklanjuti, % Dalam SLA, rata-rata respons.
+- **Detail**: satu baris per event: waktu event, nopol, event, level, SLA, waktu muncul, waktu ditindaklanjuti, cara, lama respons, status, alamat.
+
+Lama respons dihitung dari waktu event sampai klik "Tindak lanjuti", atau sampai event terdeteksi selesai bila ditangani tanpa lewat pop-up. Pembagian shift diatur di `SHIFT` (bawaan: Pagi 07:00, Malam 19:00).

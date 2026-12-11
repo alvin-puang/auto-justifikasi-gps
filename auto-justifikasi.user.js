@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.20
+// @version      2.21
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.20';
+  const VERSI = '2.21';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -55,6 +55,8 @@
   const NANTI_MENIT = 2; // tombol "Nanti": pop-up muncul lagi setelah sekian menit
   const TUNGGU_MENIT = 5; // event belum ditangani lebih dari sekian menit -> kartu berkedip
   const NOTIF_DESKTOP = true; // notifikasi Windows/Chrome + judul tab berkedip saat tab tidak dilihat
+  // Pembagian shift untuk rekap Excel (jam mulai tiap shift).
+  const SHIFT = [{ nama: 'Pagi', mulai: '07:00' }, { nama: 'Malam', mulai: '19:00' }];
   // Level & warna pop-up mengikuti tabel SLA tindak lanjut. Kode di luar tabel = 'lain' (biru).
   const LEVEL = {
     super: { nama: 'SUPER HIGH', kode: ['402', '160', '314'] }, // Micro Sleep, Yawning, Over Driving
@@ -296,6 +298,15 @@
     apT.textContent = 'Notif ADAS (Yawning, Micro Sleep, Seat-Belt, Phone, Smoking) langsung dijalankan di CCTV Auto Pilot';
     apLab.append(apCb, apT);
     wrap.appendChild(apLab);
+    const rk = document.createElement('div');
+    rk.style.cssText = 'display:flex;gap:6px;margin:0 14px 8px;align-items:center;';
+    const per = document.createElement('select');
+    per.style.cssText = 'flex:1;padding:6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
+    [['shift', 'Shift ini (' + shiftDari(Date.now()).nama + ')'], ['hari', '24 jam terakhir'], ['minggu', '7 hari terakhir']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; per.appendChild(o); });
+    const dl = mk('📊 Download Rekap Excel', true, () => downloadRekap(per.value));
+    dl.style.flex = '1.4';
+    rk.append(per, dl);
+    wrap.appendChild(rk);
     if ('Notification' in window && Notification.permission !== 'granted') {
       const nb = mk('🔔 Izinkan notifikasi Windows', false, () => Notification.requestPermission().then((p) => { nb.textContent = p === 'granted' ? '✓ Notifikasi aktif' : 'Notifikasi ditolak di browser'; }));
       nb.style.margin = '0 14px 8px';
@@ -851,7 +862,7 @@
     btns.className = 'aj-btns';
     const b1 = document.createElement('button');
     b1.type = 'button'; b1.className = 'aj-btn aj-btn-primary'; b1.textContent = 'Tindak lanjuti';
-    b1.addEventListener('click', () => { goToNotification(c.a); removeCard(c, true); });
+    b1.addEventListener('click', () => { catatTindak(c.ids, 'Klik Tindak lanjuti'); simpanRekap(); goToNotification(c.a); removeCard(c, true); });
     const b2 = document.createElement('button');
     b2.type = 'button'; b2.className = 'aj-btn aj-btn-ghost'; b2.textContent = 'Nanti (' + NANTI_MENIT + ' mnt)';
     b2.addEventListener('click', () => snoozeCard(c));
@@ -864,6 +875,7 @@
     const key = String(a.plate || a.imei || '') + '|' + eventName;
     const id = a.alert_group_id || a.id;
     const host = cardsHost();
+    catatEvent(a, eventName, kode);
     const existing = cards.get(key) || snoozed.get(key);
     if (existing) {
       existing.count++;
@@ -892,6 +904,151 @@
     try { if (comp && comp.isHandled && comp.isHandled(item)) return true; } catch (e) { /* abaikan */ }
     return false;
   }
+  // ======================= REKAP (Excel) =======================
+  // Setiap event yang muncul sebagai pop-up dicatat di browser ini (7 hari terakhir).
+  const REKAP_KEY = 'autoJustifikasi.rekap.v1';
+  let rekap = (() => { try { return JSON.parse(localStorage.getItem(REKAP_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+  let rekapDirty = false;
+  function simpanRekap() {
+    if (!rekapDirty) return;
+    rekapDirty = false;
+    const batas = Date.now() - 7 * 86400000;
+    Object.keys(rekap).forEach((id) => { if ((rekap[id].e || rekap[id].m) < batas) delete rekap[id]; });
+    try { localStorage.setItem(REKAP_KEY, JSON.stringify(rekap)); } catch (e) { /* penuh: abaikan */ }
+  }
+  function catatEvent(a, eventName, kode) {
+    const id = a.alert_group_id || a.id;
+    if (!id || rekap[id]) return;
+    const t = new Date(a.start_alert || a.time).getTime();
+    rekap[id] = { e: isNaN(t) ? Date.now() : t, m: Date.now(), p: String(a.plate || a.device_name || a.imei || ''), n: eventName, k: String(kode), l: levelOf(kode), s: SLA_MENIT[String(kode)] || TUNGGU_MENIT, ad: a.address || '' };
+    rekapDirty = true;
+  }
+  function catatTindak(ids, cara) {
+    const now = Date.now();
+    ids.forEach((id) => { const r = rekap[id]; if (r && !r.t) { r.t = now; r.c = cara; rekapDirty = true; } });
+  }
+  function catatSelesai(byId, comp) {
+    const batas = Date.now() - 86400000;
+    Object.keys(rekap).forEach((id) => {
+      const r = rekap[id];
+      if (r.d || r.m < batas) return;
+      if ((byId.get(id) || []).some((x) => isHandledItem(x, comp))) {
+        r.d = Date.now();
+        if (!r.t) { r.t = r.d; r.c = 'Selesai (terdeteksi)'; }
+        rekapDirty = true;
+      }
+    });
+  }
+  function shiftDari(ms) {
+    const d = new Date(ms);
+    const menit = d.getHours() * 60 + d.getMinutes();
+    const awal = SHIFT.map((x) => { const [h, m] = x.mulai.split(':').map(Number); return { nama: x.nama, menit: h * 60 + m }; }).sort((x, y) => x.menit - y.menit);
+    let pilih = null;
+    for (const sh of awal) if (menit >= sh.menit) pilih = sh;
+    const tgl = new Date(d);
+    if (!pilih) { pilih = awal[awal.length - 1]; tgl.setDate(tgl.getDate() - 1); } // lewat tengah malam: masih shift kemarin
+    tgl.setHours(Math.floor(pilih.menit / 60), pilih.menit % 60, 0, 0);
+    return { nama: pilih.nama, mulai: tgl.getTime(), label: tglStr(tgl.getTime()) + ' ' + pilih.nama };
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  const tglStr = (ms) => { const d = new Date(ms); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); };
+  const jamStr = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
+  const durStr = (det) => (det < 0 ? '-' : '') + Math.floor(Math.abs(det) / 60) + ':' + pad(Math.abs(det) % 60);
+  const NAMA_LEVEL = (l) => (LEVEL[l] ? LEVEL[l].nama : '-');
+  function statusOf(r) {
+    if (!r.t) return 'Belum ditindaklanjuti';
+    return (r.t - r.e) / 1000 <= r.s * 60 ? 'Dalam SLA' : 'Lewat SLA';
+  }
+  // ---- Penulis .xlsx sederhana (tanpa library): zip tanpa kompresi + XML lembar kerja.
+  const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function zip(files) {
+    const enc = new TextEncoder(); const parts = []; const central = []; let off = 0;
+    const u16 = (v) => [v & 255, (v >>> 8) & 255]; const u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    files.forEach((f) => {
+      const name = enc.encode(f.name); const data = enc.encode(f.data); const crc = crc32(data);
+      const head = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+      parts.push(new Uint8Array(head), name, data);
+      central.push([].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off)), name);
+      off += head.length + name.length + data.length;
+    });
+    let size = 0; const cparts = [];
+    central.forEach((c) => { const a = c instanceof Uint8Array ? c : new Uint8Array(c); cparts.push(a); size += a.length; });
+    const end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(size), u32(off), u16(0)));
+    return new Blob(parts.concat(cparts, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const kol = (i) => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  // sel: angka -> angka; string -> teks; {v, s} -> dengan gaya (1 judul, 2 hijau, 3 merah, 4 abu, 5 tebal)
+  function sheetXml(rows, lebar) {
+    const body = rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((c, ci) => {
+      if (c == null || c === '') return '';
+      const v = typeof c === 'object' ? c.v : c; const st = typeof c === 'object' && c.s ? ' s="' + c.s + '"' : '';
+      const ref = kol(ci) + (ri + 1);
+      return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + esc(v) + '</t></is></c>';
+    }).join('') + '</row>').join('');
+    const cols = '<cols>' + lebar.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' + cols + '<sheetData>' + body + '</sheetData></worksheet>';
+  }
+  function buatXlsx(sheets) {
+    const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+    const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet ' + ns + '>'
+      + '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+      + '<fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+      + '<fill><patternFill patternType="solid"><fgColor rgb="FF004AAD"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/></patternFill></fill>'
+      + '<fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAECF0"/></patternFill></fill></fills>'
+      + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + '<cellXfs count="6">' + [[0, 0], [1, 2], [0, 3], [0, 4], [0, 5], [2, 0]].map(([f, fi]) => '<xf numFmtId="0" fontId="' + f + '" fillId="' + fi + '" borderId="0" xfId="0"' + (f ? ' applyFont="1"' : '') + (fi ? ' applyFill="1"' : '') + '/>').join('') + '</cellXfs>'
+      + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    const files = [
+      { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((x, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>' },
+      { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+      { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook ' + ns + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((x, i) => '<sheet name="' + esc(x.nama) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>' },
+      { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((x, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+      { name: 'xl/styles.xml', data: styles },
+    ].concat(sheets.map((x, i) => ({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(x.rows, x.lebar) })));
+    return zip(files);
+  }
+  function downloadRekap(periode) {
+    simpanRekap();
+    const now = Date.now();
+    const dari = periode === 'shift' ? shiftDari(now).mulai : periode === 'hari' ? now - 86400000 : now - 7 * 86400000;
+    const list = Object.keys(rekap).map((id) => Object.assign({ id }, rekap[id])).filter((r) => r.e >= dari || r.m >= dari).sort((x, y) => x.e - y.e);
+    if (!list.length) { toast('Belum ada event tercatat untuk periode ini.', '#B54708'); return; }
+    const H = (t) => ({ v: t, s: 1 });
+    // Lembar Ringkasan: per shift, lalu per event
+    const ring = [[H('Shift'), H('Total event'), H('Dalam SLA'), H('Lewat SLA'), H('Belum ditindaklanjuti'), H('% Dalam SLA'), H('Rata-rata respons (mnt:dtk)')]];
+    const grup = (keyFn) => { const m = new Map(); list.forEach((r) => { const k = keyFn(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; };
+    const baris = (label, arr) => {
+      const dalam = arr.filter((r) => statusOf(r) === 'Dalam SLA').length;
+      const lewat = arr.filter((r) => statusOf(r) === 'Lewat SLA').length;
+      const resp = arr.filter((r) => r.t).map((r) => Math.round((r.t - r.e) / 1000));
+      const rata = resp.length ? Math.round(resp.reduce((x, y) => x + y, 0) / resp.length) : null;
+      return [label, arr.length, dalam, lewat, arr.length - dalam - lewat, arr.length ? Math.round((dalam / arr.length) * 1000) / 10 : 0, rata == null ? '-' : durStr(rata)];
+    };
+    grup((r) => shiftDari(r.e).label).forEach((arr, k) => ring.push(baris(k, arr)));
+    ring.push([], [H('Event'), H('Total event'), H('Dalam SLA'), H('Lewat SLA'), H('Belum ditindaklanjuti'), H('% Dalam SLA'), H('Rata-rata respons (mnt:dtk)')]);
+    grup((r) => r.n).forEach((arr, k) => ring.push(baris(k, arr)));
+    ring.push([], [{ v: 'Total', s: 5 }].concat(baris('', list).slice(1)));
+    // Lembar Detail
+    const det = [[H('Tanggal'), H('Shift'), H('Waktu event'), H('Nopol'), H('Event'), H('Level'), H('SLA (mnt)'), H('Muncul di pop-up'), H('Ditindaklanjuti'), H('Cara'), H('Lama respons (mnt:dtk)'), H('Status'), H('Alamat'), H('Alert group ID')]];
+    list.forEach((r) => {
+      const st = statusOf(r);
+      det.push([tglStr(r.e), shiftDari(r.e).label, jamStr(r.e), r.p, r.n, NAMA_LEVEL(r.l), r.s, jamStr(r.m), r.t ? jamStr(r.t) : '', r.c || '', r.t ? durStr(Math.round((r.t - r.e) / 1000)) : '', { v: st, s: st === 'Dalam SLA' ? 2 : st === 'Lewat SLA' ? 3 : 4 }, r.ad, r.id]);
+    });
+    const blob = buatXlsx([
+      { nama: 'Ringkasan', rows: ring, lebar: [28, 12, 12, 12, 20, 12, 24] },
+      { nama: 'Detail', rows: det, lebar: [11, 18, 10, 16, 32, 12, 9, 15, 15, 20, 20, 20, 50, 40] },
+    ]);
+    const d = new Date();
+    const nama = 'Rekap-Event-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = nama;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('📊 ' + nama + ' (' + list.length + ' event) diunduh');
+  }
+
   function syncHandled(list) {
     const comp = notifComponent();
     const byId = new Map();
@@ -907,6 +1064,7 @@
       byId.get(id).push(x);
     });
     const done = (c) => c.ids.size > 0 && [...c.ids].every((id) => (byId.get(id) || []).some((x) => isHandledItem(x, comp)));
+    catatSelesai(byId, comp);
     [...cards.values()].forEach((c) => {
       if (done(c)) { removeCard(c, true); toast('✓ ' + c.eventName + ' (' + (c.a.plate || '') + ') sudah ditindaklanjuti', '#039855'); }
     });
@@ -916,6 +1074,7 @@
       if (now >= c.snoozeUntil) { unsnooze(c); beep(); }
     });
     renderSnoozeList();
+    simpanRekap();
   }
   function unsnooze(c) {
     snoozed.delete(c.key);
@@ -957,7 +1116,7 @@
       show.addEventListener('click', () => { const nc = unsnooze(c); bringToTop(nc); renderSnoozeList(); });
       const go = document.createElement('button');
       go.type = 'button'; go.textContent = 'Tindak lanjuti'; go.className = 'aj-sz-btn aj-sz-primary';
-      go.addEventListener('click', () => { snoozed.delete(c.key); goToNotification(c.a); layout(); renderSnoozeList(); });
+      go.addEventListener('click', () => { catatTindak(c.ids, 'Klik Tindak lanjuti'); simpanRekap(); snoozed.delete(c.key); goToNotification(c.a); layout(); renderSnoozeList(); });
       r.append(info, show, go);
       box.appendChild(r);
     });
@@ -1100,6 +1259,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, openVehicleList, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, downloadRekap, _rekap: () => rekap, openVehicleList, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
   toast('✓ Template Justifikasi aktif (v' + VERSI + ')');
 })();
