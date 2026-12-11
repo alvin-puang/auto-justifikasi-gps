@@ -1,0 +1,1 @@
+javascript:(function(){var s=document.createElement('script');s.src='https://alvin-puang.github.io/auto-justifikasi-gps/auto-justifikasi.user.js?t='+Date.now();s.onerror=function(){alert('Gagal memuat Template Justifikasi. Cek koneksi atau GitHub Pages.')};document.body.appendChild(s);})();

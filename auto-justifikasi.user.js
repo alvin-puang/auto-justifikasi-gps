@@ -1,0 +1,151 @@
+// ==UserScript==
+// @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
+// @namespace    elnusagps-justifikasi
+// @version      1.1
+// @description  Mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
+// @match        https://elnusagps.com/v3/*
+// @match        https://petrofingps.com/v3/*
+// @run-at       document-idle
+// @grant        none
+// @updateURL    https://raw.githubusercontent.com/alvin-puang/auto-justifikasi-gps/main/auto-justifikasi.user.js
+// @downloadURL  https://raw.githubusercontent.com/alvin-puang/auto-justifikasi-gps/main/auto-justifikasi.user.js
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  if (window.__autoJustifikasi) { console.log('[auto-justifikasi] sudah aktif'); return; }
+
+  // ================== PENGATURAN (boleh diubah) ==================
+  // "default" = pilihan yang langsung terisi otomatis.
+  // "pilihan" = tombol cepat yang muncul di bawah kolom justifikasi.
+  // Teks HARUS sama persis dengan pilihan di dropdown JUSTIFIKASI aplikasi.
+  const TEMPLATE = {
+    'Blackzone Alarm': {
+      kode: '351', // kode alert di aplikasi
+      default: 'MACET / PERBAIKAN JALAN',
+      pilihan: ['MACET / PERBAIKAN JALAN', 'Lampu merah', 'AMT IZIN ISTIRAHAT', 'MT mengalami kendala', 'GPS DELAY / MENTAL'],
+    },
+    'Idle Report': {
+      kode: '315', // kode alert di aplikasi
+      default: 'MACET / PERBAIKAN JALAN',
+      pilihan: ['MACET / PERBAIKAN JALAN', 'Lampu merah', 'Gerbang tol', 'DEPOT', 'SPBU Tujuan', 'Rest area'],
+    },
+    'Idle Time': {
+      kode: '415', // kode alert di aplikasi
+      default: 'AMT IZIN ISTIRAHAT',
+      pilihan: ['AMT IZIN ISTIRAHAT', 'AMT IZIN MAKAN', 'BAK/BAB', 'Rest area', 'DEPOT', 'SPBU Tujuan'],
+    },
+    'Max Parking': {
+      kode: '313', // kode alert di aplikasi
+      default: 'AMT IZIN ISTIRAHAT',
+      pilihan: ['AMT IZIN ISTIRAHAT', 'MT di Pool', 'DEPOT', 'SPBU Tujuan', 'PERBAIKAN/ MENUJU BENGKEL', 'Rest area'],
+    },
+  };
+  // ===============================================================
+
+  const EVENT_NAMES = Object.keys(TEMPLATE);
+  const DONE = '__autoJustifikasiDone';
+
+  // Cari jenis event dari data alert milik komponen induk form
+  // (mis. incident / closeEscalationItem). Dicocokkan lewat kode alert dulu,
+  // lalu lewat teks alert sebagai cadangan.
+  const TEXT_KEYS = ['alert_text', 'alertLabel', 'alarm_name', 'alert_name', 'title'];
+  function eventFromAlertObject(obj) {
+    const codes = [];
+    if (obj.alert != null && typeof obj.alert !== 'object') codes.push(String(obj.alert));
+    if (obj.alert_code != null) codes.push(String(obj.alert_code));
+    const g = typeof obj.alert_group_id === 'string' && obj.alert_group_id.match(/^[^-]+-(\d+)-/);
+    if (g) codes.push(g[1]);
+    for (const name of EVENT_NAMES) {
+      if (codes.includes(String(TEMPLATE[name].kode))) return name;
+    }
+    for (const k of TEXT_KEYS) {
+      if (typeof obj[k] !== 'string') continue;
+      const t = obj[k].toLowerCase();
+      const hit = EVENT_NAMES.find((n) => t.includes(n.toLowerCase()));
+      if (hit) return hit;
+    }
+    return null;
+  }
+  function findEventName(vm) {
+    let p = vm.$parent;
+    for (let i = 0; p && i < 8; i++, p = p.$parent) {
+      for (const src of [p.$props || {}, p.$data || {}]) {
+        for (const key of Object.keys(src)) {
+          const obj = src[key];
+          if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj._isVue) continue;
+          if (!('alert_group_id' in obj) && !TEXT_KEYS.some((k) => k in obj)) continue;
+          const r = eventFromAlertObject(obj);
+          if (r) return r;
+        }
+      }
+    }
+    return null;
+  }
+
+  function optionLabels(vm) {
+    return (vm.justificationOptions || []).map((o) => o.label || o.value);
+  }
+
+  function setJustification(vm, value, info) {
+    if (!optionLabels(vm).includes(value)) {
+      info.textContent = '⚠ "' + value + '" tidak ada di daftar justifikasi. Ubah PENGATURAN di skrip.';
+      return;
+    }
+    vm.justification = value;
+  }
+
+  function buildBar(vm, eventName) {
+    const cfg = TEMPLATE[eventName];
+    const bar = document.createElement('div');
+    bar.className = 'auto-justifikasi-bar';
+    bar.style.cssText = 'margin-top:8px;padding:8px 10px;border:1px dashed #004AAD;border-radius:8px;background:#F2F6FC;font-size:12px;';
+    const title = document.createElement('div');
+    title.style.cssText = 'font-weight:600;color:#004AAD;margin-bottom:6px;';
+    title.textContent = 'Template justifikasi: ' + eventName + ' (cek dulu sebelum simpan)';
+    const info = document.createElement('div');
+    info.style.cssText = 'color:#B54708;margin-top:4px;';
+    const chips = document.createElement('div');
+    chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
+    const available = optionLabels(vm);
+    cfg.pilihan.filter((x) => available.includes(x)).forEach((label) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = 'border:1px solid #004AAD;background:#fff;color:#004AAD;border-radius:999px;padding:3px 10px;cursor:pointer;font-size:12px;';
+      b.addEventListener('click', () => setJustification(vm, label, info));
+      chips.appendChild(b);
+    });
+    bar.append(title, chips, info);
+    return bar;
+  }
+
+  function handleForm(el) {
+    const vm = el.__vue__;
+    if (!vm || vm[DONE] || !vm.usesJustificationSelect) return;
+    // Tunggu daftar justifikasi selesai dimuat dari server.
+    if (!vm.justificationOptions || vm.justificationOptions.length === 0) {
+      if (!vm.__ajPending) {
+        vm.__ajPending = true;
+        setTimeout(() => { vm.__ajPending = false; handleForm(el); }, 500);
+      }
+      return;
+    }
+    const eventName = findEventName(vm);
+    if (!eventName) return; // event lain: biarkan normal
+    vm[DONE] = true;
+    const bar = buildBar(vm, eventName);
+    const anchor = el.querySelector('.vs-select--justification');
+    const host = anchor ? anchor.parentElement : el;
+    host.appendChild(bar);
+    if (!vm.justification) setJustification(vm, TEMPLATE[eventName].default, bar.lastChild);
+  }
+
+  function scanAll() {
+    document.querySelectorAll('.cc-escalation-form').forEach(handleForm);
+  }
+
+  new MutationObserver(scanAll).observe(document.body, { childList: true, subtree: true });
+  scanAll();
+  window.__autoJustifikasi = { TEMPLATE, findEventName, version: '1.1' };
+})();
