@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      1.4
+// @version      1.5
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -169,20 +169,28 @@
     localStorage.setItem(STORE_KEY, JSON.stringify([...popupCodes]));
     updateGearLabel();
   }
-  // Daftar alert type diambil dari filter "Alert Type" milik aplikasi.
+  // Daftar alert type: bawaan (38 jenis) + diperbarui dari server aplikasi.
+  const ALERT_TYPES = new Map([["306", "Approaching Checkpoint"], ["351", "Blackzone Alarm"], ["161", "Camera Covering"], ["247", "Crash Detection Alarm"], ["143", "Driver attention has been distracted"], ["154", "Driver has been smoking"], ["160", "Driver has been Yawning"], ["149", "Driver is not using Seat-Belt"], ["151", "Driver is using phone"], ["304", "Enter POI"], ["308", "Enter RJM Area"], ["303", "GPS Blind Zone alarm"], ["41", "Harsh acceleration alarm"], ["48", "Harsh braking alarm"], ["45", "Harsh Cornering Alarm"], ["315", "Idle Report"], ["415", "Idle Time"], ["404", "Illegal shudown"], ["300", "In Geofence"], ["302", "Jamming GPS"], ["318", "Jamming Network"], ["205", "Lane Departure Warning (LDW)"], ["313", "Max Parking"], ["169", "Memory card removed"], ["402", "Micro Sleep"], ["148", "No driver face detected"], ["301", "Out Geofence"], ["312", "Out of Route"], ["305", "Out POI"], ["6", "Over Speed Alarm"], ["314", "Overdriving Alarm"], ["7", "Overspeed By Zone Alarm"], ["8", "Overspeed Instant"], ["355", "POI Without Shipment"], ["2", "Power Cut Alarm"], ["1", "SOS"], ["307", "Stopped at Checkpoint"], ["403", "Video Loss / Channel Loss"]]);
+  let alertTypesFetched = false;
+  function fetchAlertTypes() {
+    if (alertTypesFetched) return Promise.resolve();
+    const vm = rootVm();
+    let token = '';
+    try { token = JSON.parse(localStorage.getItem('userInfo')).token; } catch (e) { /* abaikan */ }
+    if (!vm || !vm.$http || !vm.$api || !token) return Promise.resolve();
+    return vm.$http.get(vm.$api.endpoint + '/ref_alert/list_alarm_report', { headers: { Authorization: 'Bearer ' + token } })
+      .then((r) => {
+        const data = r && r.data && r.data.message && r.data.message.data;
+        if (Array.isArray(data)) {
+          data.forEach((t) => { if (t && t.value != null) ALERT_TYPES.set(String(t.value), String(t.label || t.value).trim()); });
+          alertTypesFetched = true;
+        }
+      })
+      .catch(() => { /* pakai daftar bawaan */ });
+  }
   function alertTypeList() {
-    let opts = null;
-    (function walk(vm, d) {
-      if (!vm || d > 40 || opts) return;
-      const o = vm.$data && vm.$data.alertTypeOptions;
-      if (Array.isArray(o) && o.length) { opts = o; return; }
-      (vm.$children || []).forEach((c) => walk(c, d + 1));
-    })(rootVm(), 0);
-    const list = (opts || []).map((o) => ({ kode: String(o.value), nama: String(o.label || '').trim() }));
-    EVENT_NAMES.forEach((n) => {
-      if (!list.some((x) => x.kode === String(TEMPLATE[n].kode))) list.push({ kode: String(TEMPLATE[n].kode), nama: n });
-    });
-    return list.sort((a, b) => a.nama.localeCompare(b.nama));
+    EVENT_NAMES.forEach((n) => { if (!ALERT_TYPES.has(String(TEMPLATE[n].kode))) ALERT_TYPES.set(String(TEMPLATE[n].kode), n); });
+    return [...ALERT_TYPES.entries()].map(([kode, nama]) => ({ kode, nama })).sort((a, b) => a.nama.localeCompare(b.nama));
   }
   function namaAlert(kode, a) {
     if (KODE_KE_EVENT[kode]) return KODE_KE_EVENT[kode];
@@ -198,6 +206,10 @@
   function openSettings() {
     const old = document.getElementById('aj-settings');
     if (old) { old.remove(); return; }
+    fetchAlertTypes().then(buildSettings);
+  }
+  function buildSettings() {
+    if (document.getElementById('aj-settings')) return;
     const list = alertTypeList();
     const chosen = new Set(popupCodes);
     const wrap = document.createElement('div');
@@ -372,6 +384,7 @@
   if (POPUP_AKTIF) {
     ensureGear();
     setInterval(ensureGear, 3000);
+    fetchAlertTypes();
     checkAlerts();
     setInterval(checkAlerts, 2000);
   }
@@ -383,6 +396,6 @@
 
   new MutationObserver(scanAll).observe(document.body, { childList: true, subtree: true });
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, version: '1.4' };
-  toast('✓ Template Justifikasi aktif (v1.4)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, version: '1.5' };
+  toast('✓ Template Justifikasi aktif (v1.5)');
 })();
