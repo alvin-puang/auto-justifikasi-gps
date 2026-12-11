@@ -463,6 +463,7 @@
   // Tombol ✕: matikan semua fitur & bersihkan halaman. Klik bookmark lagi untuk mengaktifkan.
   function shutdown() {
     timers.forEach(clearInterval);
+    clearInterval(highlightTimer);
     observer.disconnect();
     ['aj-gear', 'aj-settings'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
     if (stack) stack.remove();
