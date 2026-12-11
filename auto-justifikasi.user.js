@@ -438,9 +438,9 @@
       document.body.appendChild(stack);
     }
     // Posisi: sisi kiri, tepat di sebelah menu samping aplikasi, di bawah tombol Monitoring Mode.
-    const map = document.querySelector('.leaflet-container');
-    const mapLeft = map ? Math.round(map.getBoundingClientRect().left) : 0;
-    const left = (mapLeft > 0 ? mapLeft : 80) + 12;
+    const nav = document.querySelector('.nav-item');
+    const navRight = nav ? Math.round(nav.getBoundingClientRect().right) : 0;
+    const left = (navRight > 0 && navRight < 300 ? navRight : 80) + 12;
     const btns = document.querySelector('.map-topleft-buttons');
     const top = btns ? Math.round(btns.getBoundingClientRect().bottom) + 12 : 80;
     stack.style.left = left + 'px';
@@ -604,7 +604,7 @@
   const timers = [];
   if (POPUP_AKTIF) {
     ensureGear();
-    timers.push(setInterval(ensureGear, 3000));
+    timers.push(setInterval(() => { ensureGear(); if (stack && document.body.contains(stack)) ensureStack(); }, 3000));
     fetchAlertTypes();
     checkAlerts();
     timers.push(setInterval(checkAlerts, 2000));
