@@ -545,6 +545,7 @@
   }
   function bringToTop(c) {
     c.touched = Date.now();
+    fillCard(c);
     cardsHost().prepend(c.box);
     layout();
   }
