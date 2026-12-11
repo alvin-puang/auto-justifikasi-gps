@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.18
+// @version      2.19
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.18';
+  const VERSI = '2.19';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -55,9 +55,13 @@
   const NANTI_MENIT = 2; // tombol "Nanti": pop-up muncul lagi setelah sekian menit
   const TUNGGU_MENIT = 5; // event belum ditangani lebih dari sekian menit -> kartu berkedip
   const NOTIF_DESKTOP = true; // notifikasi Windows/Chrome + judul tab berkedip saat tab tidak dilihat
-  // Tingkat bahaya per kode alert (sisanya = 'sedang').
-  const LEVEL_TINGGI = ['1', '247', '402', '6', '7', '8', '314', '404', '151', '154', '143', '160', '149', '148', '161', '205', '41', '48', '45', '302', '318', '2', '351', '312'];
-  const LEVEL_RENDAH = ['300', '301', '304', '305', '306', '308'];
+  // Level & warna pop-up mengikuti tabel SLA tindak lanjut. Kode di luar tabel = 'lain' (biru).
+  const LEVEL = {
+    super: { nama: 'SUPER HIGH', kode: ['402', '160', '314'] }, // Micro Sleep, Yawning, Over Driving
+    high: { nama: 'HIGH', kode: ['154', '351', '151', '6', '8'] }, // Merokok, Black Zone, Telepon, Overspeed, Overspeed Instant
+    medium: { nama: 'MEDIUM', kode: ['149', '313'] }, // Seatbelt, Parking / Max Parking
+    priority: { nama: 'PRIORITY', kode: ['315', '415'] }, // Idling (Idle Report), Idle Time
+  };
   // ===============================================================
 
   const EVENT_NAMES = Object.keys(TEMPLATE);
@@ -582,7 +586,9 @@
       .aj-card.aj-out{animation:aj-out .2s ease-in forwards}
       @keyframes aj-in{from{opacity:0;transform:translateX(-40px) scale(.96)}to{opacity:1;transform:none}}
       @keyframes aj-out{to{opacity:0;transform:translateX(-30px)}}
-      .aj-card{--c1:#D92D20;--c2:#F04438;--c3:#FEE4E2}.aj-card.aj-sedang{--c1:#DC6803;--c2:#F79009;--c3:#FEF0C7}.aj-card.aj-rendah{--c1:#1849A9;--c2:#2E90FA;--c3:#D1E9FF}
+      .aj-card,.aj-sz{--c1:#1849A9;--c2:#2E90FA;--c3:#D1E9FF}.aj-card.aj-super,.aj-sz.aj-super{--c1:#5E1A19;--c2:#943634;--c3:#F2DCDB}.aj-card.aj-high,.aj-sz.aj-high{--c1:#9C0006;--c2:#D92D20;--c3:#FFC7CE}.aj-card.aj-medium,.aj-sz.aj-medium{--c1:#8A5300;--c2:#C88A04;--c3:#FFEB9C}.aj-card.aj-priority,.aj-sz.aj-priority{--c1:#006100;--c2:#2E9E4F;--c3:#C6EFCE}
+      .aj-lvl{display:inline-block;margin-left:6px;font-size:9px;font-weight:800;letter-spacing:.4px;padding:1px 6px;border-radius:999px;background:rgba(255,255,255,.25);vertical-align:middle;font-style:normal}
+      .aj-compact .aj-lvl{background:var(--c3);color:var(--c1)}
       .aj-head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff}
       .aj-icon{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;animation:aj-pulse 1.6s infinite}
       @keyframes aj-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.5)}50%{box-shadow:0 0 0 8px rgba(255,255,255,0)}}
@@ -607,8 +613,7 @@
       #aj-summary-text{flex:1}
       #aj-snooze-chip{background:#F79009 !important;color:#fff}
       #aj-snoozelist{display:none;flex:none;background:#fff;border-radius:10px;box-shadow:0 6px 16px rgba(16,24,40,.2);padding:6px;max-height:300px;overflow-y:auto}
-      .aj-sz{--c1:#D92D20;--c2:#F04438;display:flex;align-items:center;gap:6px;padding:6px 8px;border-left:4px solid var(--c2);border-radius:6px;margin:4px 0;background:#F9FAFB}
-      .aj-sz.aj-sedang{--c1:#DC6803;--c2:#F79009}.aj-sz.aj-rendah{--c1:#1849A9;--c2:#2E90FA}
+      .aj-sz{display:flex;align-items:center;gap:6px;padding:6px 8px;border-left:4px solid var(--c2);border-radius:6px;margin:4px 0;background:#F9FAFB}
       .aj-sz-info{flex:1;min-width:0;font-size:12px;color:#344054}
       .aj-sz-info b{display:block;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .aj-sz-info span{display:block;color:#667085;font-size:11px}
@@ -675,9 +680,8 @@
   const snoozed = new Map(); // key -> kartu yang ditunda ("Nanti")
   let showAll = false;
   function levelOf(kode) {
-    if (LEVEL_TINGGI.includes(String(kode))) return 'tinggi';
-    if (LEVEL_RENDAH.includes(String(kode))) return 'rendah';
-    return 'sedang';
+    for (const k of Object.keys(LEVEL)) if (LEVEL[k].kode.includes(String(kode))) return k;
+    return 'lain';
   }
   function cardsHost() {
     const st = ensureStack();
@@ -794,13 +798,14 @@
     const head = document.createElement('div');
     head.className = 'aj-head';
     const icon = document.createElement('div');
-    icon.className = 'aj-icon'; icon.textContent = level === 'rendah' ? 'ℹ' : '⚠';
+    icon.className = 'aj-icon'; icon.textContent = level === 'lain' ? 'ℹ' : '⚠';
     const title = document.createElement('div');
     title.className = 'aj-title';
     const line = document.createElement('div'); line.className = 'aj-line';
     const tb = document.createElement('b');
     const badge = document.createElement('em'); badge.className = 'aj-badge';
     line.append(tb, badge);
+    if (LEVEL[level]) { const lv = document.createElement('em'); lv.className = 'aj-lvl'; lv.textContent = LEVEL[level].nama; line.appendChild(lv); }
     const sub = document.createElement('span');
     title.append(line, sub);
     const x = document.createElement('button');
@@ -965,7 +970,7 @@
       const n = new Notification((reminder ? '⏰ Pengingat: ' : '⚠ ') + c.eventName, {
         body: (c.a.plate || '-') + '\n' + (c.a.alert_text || c.a.title || '') + '\nKlik untuk menindaklanjuti',
         tag: 'aj-' + c.key,
-        requireInteraction: c.level === 'tinggi',
+        requireInteraction: c.level === 'super' || c.level === 'high',
       });
       n.onclick = () => { window.focus(); bringToTop(c); n.close(); };
     } catch (e) { /* abaikan */ }

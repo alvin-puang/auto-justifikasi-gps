@@ -57,3 +57,15 @@ Klik kotak nopol hitam di pop-up: **Vehicle List GPS** tetap menampilkan semua k
 ## v2.18: urutan pop-up
 
 Pop-up diurutkan menurut waktu event: **terbaru paling atas, terlama paling bawah** (sebelumnya event berbahaya didahulukan). Warna tingkat bahaya tetap ada. Kartu yang tampil penuh adalah event terbaru, atau kartu yang terakhir diklik.
+
+## v2.19: warna sesuai level SLA
+
+| Level | Warna | Event |
+|---|---|---|
+| SUPER HIGH | merah tua | Micro Sleep, Yawning, Over Driving |
+| HIGH | merah | Merokok, Black Zone, Telepon, Overspeed, Overspeed Instant |
+| MEDIUM | kuning | Seatbelt, Parking / Max Parking |
+| PRIORITY | hijau | Idling (Idle Report), Idle Time |
+| (di luar tabel) | biru | event lain |
+
+Nama level tampil kecil di sebelah judul pop-up. Ubah daftar `LEVEL` di bagian PENGATURAN skrip bila tabelnya berubah.
