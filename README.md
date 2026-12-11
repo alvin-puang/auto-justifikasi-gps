@@ -24,3 +24,10 @@ Edit bagian `PENGATURAN` di `auto-justifikasi.user.js`:
 - `POPUP_AKTIF` / `POPUP_BUNYI` = nyalakan/matikan pop-up & bunyi
 
 Teks harus sama persis dengan pilihan dropdown JUSTIFIKASI di aplikasi.
+
+## Fitur pop-up (v2.0)
+- **Hilang sendiri** kalau event sudah ditindaklanjuti (status CLOSED / sudah ada hasil audit / sudah Followed Up).
+- **Nanti** = pop-up muncul lagi setelah `NANTI_MENIT` (default 2 menit) jika event belum ditangani.
+- **Warna bahaya**: merah = tinggi (SOS, Crash, Micro Sleep, Overspeed, dll), oranye = sedang (Idle, Parking, dll), biru = rendah (POI, Geofence, RJM). Merah selalu ditaruh paling atas.
+- **Waktu tunggu** ⏱ di setiap kartu; lewat `TUNGGU_MENIT` (default 5 menit) kartu berkedip merah.
+- **Notifikasi Windows/Chrome** + judul tab berkedip saat tab GPS tidak sedang dilihat. Izinkan lewat tombol di panel 🔔 Pop-up.
