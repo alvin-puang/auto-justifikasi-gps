@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.0
+// @version      2.1
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -602,7 +602,7 @@
     const plate = document.createElement('div'); plate.className = 'aj-plate';
     const rows = document.createElement('div');
     const note = document.createElement('div'); note.className = 'aj-note';
-    note.textContent = TEMPLATE[eventName] ? 'Wajib ditindaklanjuti • Justifikasi: ' + TEMPLATE[eventName].default : 'Wajib ditindaklanjuti';
+    note.textContent = 'Wajib ditindaklanjuti';
     body.append(plate, rows, note);
 
     const c = { key, box, count: 1, a, ids: new Set(), eventName, kode, level, tb, badge, sub, plate, rows, firstShown: Date.now(), touched: Date.now() };
@@ -776,6 +776,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, version: '2.0' };
-  toast('✓ Template Justifikasi aktif (v2.0)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, version: '2.1' };
+  toast('✓ Template Justifikasi aktif (v2.1)');
 })();
