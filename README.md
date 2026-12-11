@@ -3,10 +3,11 @@
 Mengisi otomatis kolom **JUSTIFIKASI** untuk event **Blackzone Alarm, Idle Report, Idle Time, Max Parking** di ElnusaGPS / PetrofinGPS, plus tombol cepat untuk ganti alasan. Skrip **tidak pernah menekan Simpan**: operator tetap menindaklanjuti dan submit sendiri. Event lain tidak disentuh.
 
 ## Pasang lewat bookmark (selalu versi terbaru)
-Buka https://alvin-puang.github.io/auto-justifikasi-gps/ lalu seret tombol **Template Justifikasi** ke bookmark bar.
-Klik bookmark itu sekali setiap kali aplikasi GPS dibuka / di-refresh.
+1. Tampilkan bookmark bar (Ctrl+Shift+B), klik kanan → *Add page...* / *Tambah halaman*.
+2. Nama: `Template Justifikasi`. URL: salin **seluruh** isi `bookmarklet.txt`.
+3. Buka elnusagps.com / petrofingps.com, login, lalu klik bookmark itu sekali setiap kali halaman dibuka / di-refresh.
 
-Atau buat bookmark manual dengan URL = isi `bookmarklet.txt`.
+Bookmark mengambil skrip terbaru langsung dari GitHub setiap diklik, jadi perubahan di repo langsung terpakai (jeda maks. ±5 menit karena cache GitHub).
 
 ## Pasang lewat Tampermonkey (aktif otomatis, update otomatis)
 Buka https://raw.githubusercontent.com/alvin-puang/auto-justifikasi-gps/main/auto-justifikasi.user.js dengan Tampermonkey terpasang, lalu klik Install.
