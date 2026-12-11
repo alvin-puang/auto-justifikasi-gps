@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      1.6
+// @version      1.7
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -322,6 +322,59 @@
       });
     } catch (e) { /* abaikan */ }
   }
+  // Buka "List Notifications" (tombol 4 kotak), pindah ke tab Notif GPS/ADAS,
+  // lalu tandai baris event tersebut.
+  function notifComponent() {
+    let found = null;
+    (function walk(vm, d) {
+      if (!vm || d > 40 || found) return;
+      if (typeof vm.openTableDrawer === 'function' && typeof vm.switchDeviceType === 'function') { found = vm; return; }
+      (vm.$children || []).forEach((c) => walk(c, d + 1));
+    })(rootVm(), 0);
+    return found;
+  }
+  function deviceTypeOf(a, comp) {
+    if (a.device_type) return String(a.device_type).toLowerCase();
+    const n = (comp && comp.newNotification || []).find((x) => x.alert_group_id === a.alert_group_id);
+    if (n && n.device_type) return String(n.device_type).toLowerCase();
+    const plate = String(a.plate || '');
+    if (/-\s*ADAS\s*$/i.test(plate)) return 'adas';
+    return 'gps';
+  }
+  let highlightTimer = null;
+  function goToNotification(a) {
+    const comp = notifComponent();
+    if (!comp) { openMonitoringPanel(); return; }
+    const dt = deviceTypeOf(a, comp);
+    if (!comp.tableDrawer) comp.openTableDrawer();
+    comp.switchDeviceType(dt);
+    clearInterval(highlightTimer);
+    let scrolled = false;
+    let tries = 0;
+    let lastRow = null;
+    highlightTimer = setInterval(() => {
+      tries++;
+      if (!comp.tableDrawer || tries > 240) { // berhenti saat ditutup / setelah 2 menit
+        clearInterval(highlightTimer);
+        if (lastRow) { lastRow.style.background = ''; lastRow.style.outline = ''; }
+        return;
+      }
+      const list = comp.tableNotificationList || [];
+      const idx = list.findIndex((x) => x.alert_group_id === a.alert_group_id);
+      const rows = document.querySelectorAll('.notif-table .el-table__body tr');
+      if (lastRow && lastRow !== rows[idx]) { lastRow.style.background = ''; lastRow.style.outline = ''; lastRow = null; }
+      if (idx >= 0 && rows[idx]) {
+        const row = rows[idx];
+        row.style.background = '#FEF0C7';
+        row.style.outline = '2px solid #F79009';
+        lastRow = row;
+        if (!scrolled) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); scrolled = true; }
+      } else if (tries === 12 && !scrolled) {
+        toast('Event belum ada di halaman pertama tabel. Gunakan filter atau "Load more".', '#B54708');
+      }
+    }, 500);
+  }
+
   function openMonitoringPanel() {
     const panelOpen = [...document.querySelectorAll('div')].some((d) => d.offsetParent !== null && d.childElementCount < 4 && /^\s*Monitoring Event\s*$/.test(d.textContent));
     if (panelOpen) return;
@@ -367,7 +420,7 @@
       return b;
     };
     btns.append(
-      mk('Buka Monitoring Event', true, () => { openMonitoringPanel(); box.remove(); }),
+      mk('Tindak lanjuti', true, () => { goToNotification(a); box.remove(); }),
       mk('Tutup', false, () => box.remove())
     );
     box.append(h, body, note, btns);
@@ -418,6 +471,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, version: '1.6' };
-  toast('✓ Template Justifikasi aktif (v1.6)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, version: '1.7' };
+  toast('✓ Template Justifikasi aktif (v1.7)');
 })();
