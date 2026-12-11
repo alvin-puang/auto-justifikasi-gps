@@ -31,3 +31,13 @@ Teks harus sama persis dengan pilihan dropdown JUSTIFIKASI di aplikasi.
 - **Warna bahaya**: merah = tinggi (SOS, Crash, Micro Sleep, Overspeed, dll), oranye = sedang (Idle, Parking, dll), biru = rendah (POI, Geofence, RJM). Merah selalu ditaruh paling atas.
 - **Waktu tunggu** ⏱ di setiap kartu; lewat `TUNGGU_MENIT` (default 5 menit) kartu berkedip merah.
 - **Notifikasi Windows/Chrome** + judul tab berkedip saat tab GPS tidak sedang dilihat. Izinkan lewat tombol di panel 🔔 Pop-up.
+
+## v2.8: sinkron CCTV Auto Pilot (notif ADAS)
+
+Untuk event **ADAS** Yawning, Micro Sleep, Seat-Belt, Phone, dan Smoking, tombol pop-up berubah menjadi **"Tindak lanjuti ▶ Auto Pilot"**:
+
+1. List Notifications terbuka di tab Notif ADAS, baris event diberi warna kuning, dan Show Detail terbuka.
+2. CCTV Auto Pilot dimuat otomatis bila belum aktif, lalu tombol START ditekan supaya Auto Pilot memeriksa insiden yang sedang terbuka.
+3. Keputusan **TRUE / FALSE tetap dipilih user** di panel Auto Pilot. Mode DRY-RUN / LIVE dan aturan Auto Pilot tidak diubah.
+
+Bisa dimatikan di pengaturan (⚙ di gear pop-up): hilangkan centang "Notif ADAS … langsung dijalankan di CCTV Auto Pilot".

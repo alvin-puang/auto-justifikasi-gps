@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.7';
+  const VERSI = '2.8';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -258,6 +258,15 @@
       return b;
     };
     const setAll = (on) => rows.forEach((r) => { if (r.lab.style.display !== 'none') { r.cb.checked = on; on ? chosen.add(r.x.kode) : chosen.delete(r.x.kode); } });
+    const apLab = document.createElement('label');
+    apLab.style.cssText = 'display:flex;align-items:center;gap:8px;margin:0 14px 8px;padding:8px;border-radius:8px;background:#F0F9FF;cursor:pointer;font-size:12px;';
+    const apCb = document.createElement('input');
+    apCb.type = 'checkbox'; apCb.checked = apAktif();
+    apCb.addEventListener('change', () => localStorage.setItem(AP_KEY, apCb.checked ? '1' : '0'));
+    const apT = document.createElement('span');
+    apT.textContent = 'Notif ADAS (Yawning, Micro Sleep, Seat-Belt, Phone, Smoking) langsung dijalankan di CCTV Auto Pilot';
+    apLab.append(apCb, apT);
+    wrap.appendChild(apLab);
     if ('Notification' in window && Notification.permission !== 'granted') {
       const nb = mk('🔔 Izinkan notifikasi Windows', false, () => Notification.requestPermission().then((p) => { nb.textContent = p === 'granted' ? '✓ Notifikasi aktif' : 'Notifikasi ditolak di browser'; }));
       nb.style.margin = '0 14px 8px';
@@ -371,6 +380,7 @@
     if (!comp.tableDrawer) comp.openTableDrawer();
     comp.switchDeviceType(dt);
     openShowDetail(a, comp, dt);
+    if (apCocok(a, comp)) syncAutoPilot(a);
     clearInterval(highlightTimer);
     let scrolled = false;
     let tries = 0;
@@ -396,6 +406,69 @@
         toast('Event belum ada di halaman pertama tabel. Gunakan filter atau "Load more".', '#B54708');
       }
     }, 500);
+  }
+
+  // ================= SINKRON CCTV AUTO PILOT (notif ADAS) =================
+  // Untuk event ADAS yang ditangani CCTV Auto Pilot (Yawning, Micro Sleep, Seat-Belt, Phone, Smoking):
+  // "Tindak lanjuti" membuka Show Detail, memuat CCTV Auto Pilot bila belum aktif, lalu menekan START
+  // supaya Auto Pilot langsung memeriksa insiden yang sedang terbuka. Keputusan TRUE/FALSE tetap di user.
+  const AP_KEY = 'autoJustifikasi.autopilot';
+  const AP_KATEGORI = /YAWN|MICRO\s*SLEEP|SEAT[\s-]*BELT|PHONE|SMOK/i;
+  const AP_KODE = ['160', '402', '149', '151', '154'];
+  const AP_SRC = ['https://alvin-puang.github.io/cctv-autopilot/cctv-autopilot.js?v=' + Date.now(), 'https://cdn.jsdelivr.net/gh/alvin-puang/cctv-autopilot@main/cctv-autopilot.js'];
+  const apAktif = () => localStorage.getItem(AP_KEY) !== '0';
+  function apCocok(a, comp) {
+    if (!apAktif()) return false;
+    if (deviceTypeOf(a, comp || notifComponent()) !== 'adas') return false;
+    return AP_KODE.includes(alertCode(a)) || AP_KATEGORI.test(String(a.alert_text || a.title || ''));
+  }
+  let apLoading = null;
+  function loadAutoPilot() {
+    if (window.ElnusaAutoPilot && window.ElnusaAutoPilot.__bm) return Promise.resolve(window.ElnusaAutoPilot);
+    if (apLoading) return apLoading;
+    apLoading = new Promise((resolve, reject) => {
+      const tryLoad = (i) => {
+        if (i >= AP_SRC.length) { apLoading = null; reject(new Error('CCTV Auto Pilot gagal dimuat')); return; }
+        const s = document.createElement('script');
+        s.src = AP_SRC[i];
+        s.onload = () => { const t0 = Date.now(); const w = setInterval(() => { if (window.ElnusaAutoPilot) { clearInterval(w); resolve(window.ElnusaAutoPilot); } else if (Date.now() - t0 > 5000) { clearInterval(w); tryLoad(i + 1); } }, 100); };
+        s.onerror = () => tryLoad(i + 1);
+        document.body.appendChild(s);
+      };
+      tryLoad(0);
+    });
+    return apLoading;
+  }
+  const apButton = (teks) => {
+    const host = document.getElementById('ecap-host');
+    const root = host && host.shadowRoot;
+    return root ? [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === teks) : null;
+  };
+  const incidentVisible = () => { const p = document.querySelector('.incident-detail-panel'); return !!(p && p.offsetParent !== null); };
+  async function syncAutoPilot(a) {
+    let AP;
+    try { AP = await loadAutoPilot(); } catch (e) { toast('CCTV Auto Pilot gagal dimuat. Lanjutkan manual di Show Detail.', '#B42318'); return; }
+    try { AP.open(); } catch (e) { /* abaikan */ }
+    let st = null;
+    try { st = AP.state(); } catch (e) { /* abaikan */ }
+    if (st && st.ctrl && st.ctrl.running) {
+      toast('CCTV Auto Pilot sedang memproses insiden lain. Selesaikan dulu, lalu klik START.', '#B54708');
+      return;
+    }
+    const t0 = Date.now();
+    const w = setInterval(() => {
+      if (!window.__autoJustifikasi) { clearInterval(w); return; }
+      const rowsOk = document.querySelector('.el-table__body tr.el-table__row button.btn-address');
+      if (incidentVisible() && rowsOk) {
+        clearInterval(w);
+        const start = apButton('START');
+        if (start) { start.click(); toast('▶ CCTV Auto Pilot memeriksa ' + (a.plate || 'insiden') + '. Pilih TRUE / FALSE di panel Auto Pilot.', '#067647'); }
+        else toast('Panel CCTV Auto Pilot terbuka. Klik START / RESUME di panel.', '#B54708');
+      } else if (Date.now() - t0 > 12000) {
+        clearInterval(w);
+        toast('Show Detail belum terbuka, Auto Pilot tidak dijalankan. Klik START di panel setelah Show Detail terbuka.', '#B54708');
+      }
+    }, 300);
   }
 
   function openMonitoringPanel() {
@@ -646,7 +719,7 @@
     const btns = document.createElement('div');
     btns.className = 'aj-btns';
     const b1 = document.createElement('button');
-    b1.type = 'button'; b1.className = 'aj-btn aj-btn-primary'; b1.textContent = 'Tindak lanjuti';
+    b1.type = 'button'; b1.className = 'aj-btn aj-btn-primary'; b1.textContent = apCocok(c.a) ? 'Tindak lanjuti ▶ Auto Pilot' : 'Tindak lanjuti';
     b1.addEventListener('click', () => { goToNotification(c.a); removeCard(c, true); });
     const b2 = document.createElement('button');
     b2.type = 'button'; b2.className = 'aj-btn aj-btn-ghost'; b2.textContent = 'Nanti (' + NANTI_MENIT + ' mnt)';
@@ -849,6 +922,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, version: VERSI };
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
   toast('✓ Template Justifikasi aktif (v' + VERSI + ')');
 })();
