@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      1.8
+// @version      1.9
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -386,8 +386,8 @@
     const st = document.createElement('style');
     st.id = 'aj-style';
     st.textContent = `
-      #aj-stack{position:fixed;z-index:2147483646;display:flex;flex-direction:column;gap:12px;width:340px;max-height:calc(100vh - 120px);overflow-y:auto;padding:4px;font-family:'Inter',system-ui,sans-serif}
-      .aj-card{background:#fff;border-radius:14px;box-shadow:0 12px 32px rgba(16,24,40,.22),0 2px 6px rgba(16,24,40,.08);overflow:hidden;animation:aj-in .35s cubic-bezier(.2,.9,.3,1.2)}
+      #aj-stack{position:fixed;z-index:2147483646;display:flex;flex-direction:column;gap:8px;width:340px;max-height:calc(100vh - 120px);overflow-y:auto;padding:4px;font-family:'Inter',system-ui,sans-serif}
+      .aj-card{flex:none;background:#fff;border-radius:14px;box-shadow:0 12px 32px rgba(16,24,40,.22),0 2px 6px rgba(16,24,40,.08);overflow:hidden;animation:aj-in .35s cubic-bezier(.2,.9,.3,1.2)}
       .aj-card.aj-out{animation:aj-out .2s ease-in forwards}
       @keyframes aj-in{from{opacity:0;transform:translateX(-40px) scale(.96)}to{opacity:1;transform:none}}
       @keyframes aj-out{to{opacity:0;transform:translateX(-30px)}}
@@ -395,8 +395,8 @@
       .aj-icon{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px;flex:none;animation:aj-pulse 1.6s infinite}
       @keyframes aj-pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,255,255,.5)}50%{box-shadow:0 0 0 8px rgba(255,255,255,0)}}
       .aj-title{flex:1;min-width:0}
-      .aj-title b{display:block;font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .aj-title span{font-size:11px;opacity:.9}
+      .aj-title b{font-size:15px;line-height:1.2}
+      .aj-title span{display:block;font-size:11px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .aj-x{background:rgba(255,255,255,.18);border:none;color:#fff;width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:13px;flex:none}
       .aj-x:hover{background:rgba(255,255,255,.35)}
       .aj-body{padding:12px 14px 4px;font-size:13px;color:#344054}
@@ -409,6 +409,24 @@
       .aj-btn:hover{filter:brightness(.95)}
       .aj-btn-primary{background:#004AAD;color:#fff;border:none}
       .aj-btn-ghost{background:#fff;color:#344054;border:1px solid #D0D5DD}
+      #aj-cards{display:flex;flex-direction:column;gap:8px}
+      #aj-summary{display:none;align-items:center;justify-content:space-between;gap:8px;background:#101828;color:#fff;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600;flex:none;box-shadow:0 6px 16px rgba(16,24,40,.25)}
+      #aj-summary button{background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}
+      #aj-more{flex:none;background:#fff;color:#004AAD;border:1px solid #B2CCFF;border-radius:10px;padding:7px;font:600 12px system-ui,sans-serif;cursor:pointer}
+      .aj-line{display:flex;align-items:center;gap:6px;min-width:0}
+      .aj-line b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .aj-badge{font-style:normal;background:#fff;color:#D92D20;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;flex:none}
+      .aj-compact{border-radius:10px;cursor:pointer}
+      .aj-compact .aj-body,.aj-compact .aj-btns{display:none}
+      .aj-compact .aj-head{padding:7px 10px;background:#fff;color:#101828;border-left:5px solid #F04438}
+      .aj-compact .aj-head:hover{background:#FEF3F2}
+      .aj-compact .aj-icon{width:24px;height:24px;font-size:12px;background:#FEE4E2;color:#D92D20;animation:none}
+      .aj-compact .aj-title b{font-size:13px}
+      .aj-compact .aj-title span{color:#475467;opacity:1}
+      .aj-compact .aj-badge{background:#F04438;color:#fff}
+      .aj-compact .aj-x{background:#F2F4F7;color:#475467;width:22px;height:22px;font-size:11px}
+      .aj-flash{animation:aj-flash .6s}
+      @keyframes aj-flash{0%,100%{transform:none}30%{transform:translateX(6px)}60%{transform:translateX(-4px)}}
     `;
     document.head.appendChild(st);
   }
@@ -435,65 +453,136 @@
     const m = Math.round((Date.now() - d.getTime()) / 60000);
     return m <= 0 ? 'baru saja' : m < 60 ? m + ' menit lalu' : Math.round(m / 60) + ' jam lalu';
   }
-  function closeCard(box) {
-    box.classList.add('aj-out');
-    setTimeout(() => box.remove(), 200);
+  // ---- Kartu pop-up: kartu terbaru tampil penuh, sisanya diringkas 1 baris.
+  // Event yang sama (kendaraan + jenis event) digabung jadi satu kartu dengan penghitung.
+  const MAX_RINGKAS = 6;
+  const cards = new Map(); // key -> {box, count, a, ...}
+  let showAll = false;
+  function cardsHost() {
+    const st = ensureStack();
+    let summary = document.getElementById('aj-summary');
+    let host = document.getElementById('aj-cards');
+    if (!host) {
+      summary = document.createElement('div');
+      summary.id = 'aj-summary';
+      const txt = document.createElement('span');
+      txt.id = 'aj-summary-text';
+      const all = document.createElement('button');
+      all.type = 'button'; all.textContent = 'Tutup semua';
+      all.addEventListener('click', () => { [...cards.values()].forEach((c) => c.box.remove()); cards.clear(); layout(); });
+      summary.append(txt, all);
+      host = document.createElement('div');
+      host.id = 'aj-cards';
+      const more = document.createElement('button');
+      more.id = 'aj-more'; more.type = 'button';
+      more.addEventListener('click', () => { showAll = !showAll; layout(); });
+      st.append(summary, host, more);
+    }
+    return host;
   }
-  function showPopup(a, eventName) {
-    const box = document.createElement('div');
-    box.className = 'aj-card';
-    const head = document.createElement('div');
-    head.className = 'aj-head';
-    const icon = document.createElement('div');
-    icon.className = 'aj-icon';
-    icon.textContent = '⚠';
-    const title = document.createElement('div');
-    title.className = 'aj-title';
-    const tb = document.createElement('b'); tb.textContent = eventName;
-    const ts = document.createElement('span');
+  function layout() {
+    const host = cardsHost();
+    const list = [...host.children];
+    list.forEach((box, i) => {
+      box.classList.toggle('aj-compact', i > 0);
+      box.style.display = (i <= MAX_RINGKAS || showAll) ? '' : 'none';
+    });
+    const summary = document.getElementById('aj-summary');
+    const more = document.getElementById('aj-more');
+    const total = [...cards.values()].reduce((n, c) => n + c.count, 0);
+    summary.style.display = list.length > 1 ? 'flex' : 'none';
+    document.getElementById('aj-summary-text').textContent = '🔔 ' + total + ' event • ' + list.length + ' kendaraan/jenis';
+    const hidden = list.length - 1 - MAX_RINGKAS;
+    more.style.display = hidden > 0 ? 'block' : 'none';
+    more.textContent = showAll ? 'Sembunyikan' : '+ ' + hidden + ' lainnya';
+  }
+  function closeCard(box) {
+    for (const [k, c] of cards) if (c.box === box) cards.delete(k);
+    box.classList.add('aj-out');
+    setTimeout(() => { box.remove(); layout(); }, 200);
+  }
+  function bringToTop(box) {
+    const host = cardsHost();
+    host.prepend(box);
+    layout();
+  }
+  function fillCard(c) {
+    const a = c.a;
     const when = a.start_alert || a.time;
-    const updateTs = () => { ts.textContent = 'Event baru • ' + relTime(when); };
-    updateTs();
-    const tsTimer = setInterval(() => { if (!document.body.contains(box)) clearInterval(tsTimer); else updateTs(); }, 30000);
-    title.append(tb, ts);
-    const x = document.createElement('button');
-    x.className = 'aj-x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Tutup';
-    x.addEventListener('click', () => closeCard(box));
-    head.append(icon, title, x);
-
-    const body = document.createElement('div');
-    body.className = 'aj-body';
-    const plate = document.createElement('div');
-    plate.className = 'aj-plate';
-    plate.textContent = a.plate || a.device_name || a.imei || '-';
-    body.appendChild(plate);
+    c.tb.textContent = c.eventName;
+    c.badge.textContent = c.count > 1 ? '×' + c.count : '';
+    c.badge.style.display = c.count > 1 ? '' : 'none';
+    c.sub.textContent = (a.plate || a.device_name || a.imei || '-') + ' • ' + relTime(when);
+    c.plate.textContent = a.plate || a.device_name || a.imei || '-';
+    c.rows.innerHTML = '';
     const row = (ic, text) => {
       if (!text) return;
       const r = document.createElement('div'); r.className = 'aj-row';
       const i = document.createElement('i'); i.textContent = ic;
       const sp = document.createElement('span'); sp.textContent = text;
-      r.append(i, sp); body.appendChild(r);
+      r.append(i, sp); c.rows.appendChild(r);
     };
-    row('🕒', fmtTime(when));
+    row('🕒', fmtTime(when) + (c.count > 1 ? '  (muncul ' + c.count + 'x)' : ''));
     row('🔔', a.alert_text || a.title);
     row('📍', a.address);
-    const note = document.createElement('div');
-    note.className = 'aj-note';
-    note.textContent = TEMPLATE[eventName] ? 'Wajib ditindaklanjuti • Justifikasi: ' + TEMPLATE[eventName].default : 'Wajib ditindaklanjuti';
-    body.appendChild(note);
+  }
+  function showPopup(a, eventName) {
+    const key = String(a.plate || a.imei || '') + '|' + eventName;
+    const host = cardsHost();
+    const existing = cards.get(key);
+    if (existing && document.body.contains(existing.box)) {
+      existing.count++;
+      existing.a = a;
+      fillCard(existing);
+      existing.box.classList.remove('aj-flash'); void existing.box.offsetWidth; existing.box.classList.add('aj-flash');
+      bringToTop(existing.box);
+      return;
+    }
+    const box = document.createElement('div');
+    box.className = 'aj-card';
+    const head = document.createElement('div');
+    head.className = 'aj-head';
+    const icon = document.createElement('div');
+    icon.className = 'aj-icon'; icon.textContent = '⚠';
+    const title = document.createElement('div');
+    title.className = 'aj-title';
+    const line = document.createElement('div'); line.className = 'aj-line';
+    const tb = document.createElement('b');
+    const badge = document.createElement('em'); badge.className = 'aj-badge';
+    line.append(tb, badge);
+    const sub = document.createElement('span');
+    title.append(line, sub);
+    const x = document.createElement('button');
+    x.className = 'aj-x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Tutup';
+    x.addEventListener('click', (e) => { e.stopPropagation(); closeCard(box); });
+    head.append(icon, title, x);
+    head.addEventListener('click', () => { if (box.classList.contains('aj-compact')) bringToTop(box); });
 
+    const body = document.createElement('div');
+    body.className = 'aj-body';
+    const plate = document.createElement('div'); plate.className = 'aj-plate';
+    const rows = document.createElement('div');
+    const note = document.createElement('div'); note.className = 'aj-note';
+    note.textContent = TEMPLATE[eventName] ? 'Wajib ditindaklanjuti • Justifikasi: ' + TEMPLATE[eventName].default : 'Wajib ditindaklanjuti';
+    body.append(plate, rows, note);
+
+    const c = { box, count: 1, a, eventName, tb, badge, sub, plate, rows };
     const btns = document.createElement('div');
     btns.className = 'aj-btns';
     const b1 = document.createElement('button');
     b1.type = 'button'; b1.className = 'aj-btn aj-btn-primary'; b1.textContent = 'Tindak lanjuti';
-    b1.addEventListener('click', () => { goToNotification(a); closeCard(box); });
+    b1.addEventListener('click', () => { goToNotification(c.a); closeCard(box); });
     const b2 = document.createElement('button');
     b2.type = 'button'; b2.className = 'aj-btn aj-btn-ghost'; b2.textContent = 'Nanti';
     b2.addEventListener('click', () => closeCard(box));
     btns.append(b1, b2);
-
     box.append(head, body, btns);
-    ensureStack().prepend(box);
+
+    fillCard(c);
+    const t = setInterval(() => { if (!document.body.contains(box)) clearInterval(t); else fillCard(c); }, 30000);
+    cards.set(key, c);
+    host.prepend(box);
+    layout();
   }
   function checkAlerts() {
     let list;
@@ -542,6 +631,6 @@
     toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, version: '1.8' };
-  toast('✓ Template Justifikasi aktif (v1.8)');
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, version: '1.9' };
+  toast('✓ Template Justifikasi aktif (v1.9)');
 })();
