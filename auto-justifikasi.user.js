@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.4
+// @version      2.5
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.4';
+  const VERSI = '2.5';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -355,14 +355,23 @@
     return 'gps';
   }
   let highlightTimer = null;
+  // Buka jendela "Show Detail" (Incident Center) milik aplikasi untuk event ini.
+  function openShowDetail(a, comp, dt) {
+    if (typeof comp.showDetail !== 'function') return false;
+    const pools = [comp.tableNotificationList, comp.newNotification].filter(Array.isArray);
+    let item = null;
+    for (const p of pools) { item = p.find((x) => x.alert_group_id === a.alert_group_id); if (item) break; }
+    if (!item) item = Object.assign({}, a, { title: a.title || a.alert_text, device_type: a.device_type || dt });
+    try { comp.showDetail(item, dt); return true; } catch (e) { return false; }
+  }
   function goToNotification(a) {
     const comp = notifComponent();
     if (!comp) { openMonitoringPanel(); return; }
     const dt = deviceTypeOf(a, comp);
     if (!comp.tableDrawer) comp.openTableDrawer();
     comp.switchDeviceType(dt);
+    openShowDetail(a, comp, dt);
     clearInterval(highlightTimer);
-    clearInterval(blinkTimer); document.title = baseTitle;
     let scrolled = false;
     let tries = 0;
     let lastRow = null;
@@ -830,6 +839,7 @@
   function shutdown() {
     timers.forEach(clearInterval);
     clearInterval(highlightTimer);
+    clearInterval(blinkTimer); document.title = baseTitle;
     observer.disconnect();
     ['aj-gear', 'aj-settings'].forEach((id) => { const e = document.getElementById(id); if (e) e.remove(); });
     if (stack) stack.remove();
