@@ -42,10 +42,3 @@ Untuk event **ADAS** Yawning, Micro Sleep, Seat-Belt, Phone, dan Smoking, tombol
 
 Bisa dimatikan di pengaturan (⚙ di gear pop-up): hilangkan centang "Notif ADAS … langsung dijalankan di CCTV Auto Pilot".
 
-## v2.9: rentang jam pop-up (Start Time / End Time)
-
-Di pengaturan pop-up ada isian **Start Time** dan **End Time**. Pop-up hanya muncul untuk event yang Start Alert-nya berada di rentang jam itu (contoh 06:00–18:00, atau shift malam 22:00–06:00). Kosongkan (tombol Hapus) supaya pop-up muncul sepanjang hari. Rentang jam yang aktif tampil di tombol gear.
-
-## v2.13: Start Time / End Time pakai kalender
-
-Start Time dan End Time di pengaturan sekarang memakai kalender tanggal + jam (seperti filter di List Notifications). Pop-up hanya muncul untuk event yang Start Alert-nya di antara kedua waktu itu. Salah satu boleh dikosongkan (misalnya hanya Start Time = mulai dari waktu itu). Tombol Hapus = semua waktu.
