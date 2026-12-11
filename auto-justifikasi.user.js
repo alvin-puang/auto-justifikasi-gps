@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.3
+// @version      2.4
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.3';
+  const VERSI = '2.4';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -427,6 +427,16 @@
       #aj-cards{display:flex;flex-direction:column;gap:8px}
       #aj-summary{display:none;align-items:center;justify-content:space-between;gap:8px;background:#101828;color:#fff;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600;flex:none;box-shadow:0 6px 16px rgba(16,24,40,.25)}
       #aj-summary button{background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:6px;padding:4px 10px;cursor:pointer;font:inherit}
+      #aj-summary-text{flex:1}
+      #aj-snooze-chip{background:#F79009 !important;color:#fff}
+      #aj-snoozelist{display:none;flex:none;background:#fff;border-radius:10px;box-shadow:0 6px 16px rgba(16,24,40,.2);padding:6px;max-height:300px;overflow-y:auto}
+      .aj-sz{--c1:#D92D20;--c2:#F04438;display:flex;align-items:center;gap:6px;padding:6px 8px;border-left:4px solid var(--c2);border-radius:6px;margin:4px 0;background:#F9FAFB}
+      .aj-sz.aj-sedang{--c1:#DC6803;--c2:#F79009}.aj-sz.aj-rendah{--c1:#1849A9;--c2:#2E90FA}
+      .aj-sz-info{flex:1;min-width:0;font-size:12px;color:#344054}
+      .aj-sz-info b{display:block;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .aj-sz-info span{display:block;color:#667085;font-size:11px}
+      .aj-sz-btn{border:1px solid #D0D5DD;background:#fff;color:#344054;border-radius:6px;padding:4px 7px;font:600 11px system-ui,sans-serif;cursor:pointer;flex:none}
+      .aj-sz-primary{background:#004AAD;color:#fff;border-color:#004AAD}
       #aj-more{flex:none;background:#fff;color:#004AAD;border:1px solid #B2CCFF;border-radius:10px;padding:7px;font:600 12px system-ui,sans-serif;cursor:pointer}
       .aj-line{display:flex;align-items:center;gap:6px;min-width:0}
       .aj-line b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -502,14 +512,19 @@
       txt.id = 'aj-summary-text';
       const all = document.createElement('button');
       all.type = 'button'; all.textContent = 'Tutup semua';
-      all.addEventListener('click', () => { [...cards.values()].forEach((c) => c.box.remove()); cards.clear(); layout(); });
-      summary.append(txt, all);
+      all.addEventListener('click', () => { [...cards.values()].forEach((c) => c.box.remove()); cards.clear(); snoozed.clear(); snoozeListOpen = false; layout(); renderSnoozeList(); });
+      const chip = document.createElement('button');
+      chip.type = 'button'; chip.id = 'aj-snooze-chip';
+      chip.addEventListener('click', () => { snoozeListOpen = !snoozeListOpen; layout(); renderSnoozeList(); });
+      summary.append(txt, chip, all);
       host = document.createElement('div');
       host.id = 'aj-cards';
       const more = document.createElement('button');
       more.id = 'aj-more'; more.type = 'button';
       more.addEventListener('click', () => { showAll = !showAll; layout(); });
-      st.append(summary, host, more);
+      const szl = document.createElement('div');
+      szl.id = 'aj-snoozelist';
+      st.append(summary, szl, host, more);
     }
     return host;
   }
@@ -531,7 +546,10 @@
     const more = document.getElementById('aj-more');
     const total = [...cards.values()].reduce((n, c) => n + c.count, 0);
     summary.style.display = list.length > 1 || snoozed.size ? 'flex' : 'none';
-    document.getElementById('aj-summary-text').textContent = '🔔 ' + total + ' event • ' + list.length + ' kartu' + (snoozed.size ? ' • ' + snoozed.size + ' ditunda' : '');
+    document.getElementById('aj-summary-text').textContent = '🔔 ' + total + ' event • ' + list.length + ' kartu';
+    const chip = document.getElementById('aj-snooze-chip');
+    chip.style.display = snoozed.size ? '' : 'none';
+    chip.textContent = '⏸ ' + snoozed.size + ' ditunda ' + (snoozeListOpen ? '▴' : '▾');
     const hidden = list.length - 1 - MAX_RINGKAS;
     more.style.display = hidden > 0 ? 'block' : 'none';
     more.textContent = showAll ? 'Sembunyikan' : '+ ' + hidden + ' lainnya';
@@ -548,7 +566,7 @@
     removeCard(c, true);
     c.snoozeUntil = Date.now() + NANTI_MENIT * 60000;
     snoozed.set(c.key, c);
-    setTimeout(layout, 250);
+    setTimeout(() => { layout(); renderSnoozeList(); }, 250);
   }
   function bringToTop(c) {
     c.touched = Date.now();
@@ -681,17 +699,53 @@
     const now = Date.now();
     [...snoozed.values()].forEach((c) => {
       if (done(c)) { snoozed.delete(c.key); return; }
-      if (now >= c.snoozeUntil) {
-        snoozed.delete(c.key);
-        const nc = buildCard(c.a, c.eventName, c.kode, c.key);
-        nc.ids = c.ids; nc.count = c.count; nc.firstShown = c.firstShown; nc.reminder = true;
-        fillCard(nc);
-        cards.set(nc.key, nc);
-        cardsHost().prepend(nc.box);
-        layout();
-        beep();
-        notifyDesktop(nc, true);
-      }
+      if (now >= c.snoozeUntil) { unsnooze(c); beep(); }
+    });
+    renderSnoozeList();
+  }
+  function unsnooze(c) {
+    snoozed.delete(c.key);
+    const nc = buildCard(c.a, c.eventName, c.kode, c.key);
+    nc.ids = c.ids; nc.count = c.count; nc.firstShown = c.firstShown; nc.reminder = true;
+    fillCard(nc);
+    cards.set(nc.key, nc);
+    cardsHost().prepend(nc.box);
+    layout();
+    notifyDesktop(nc, true);
+    return nc;
+  }
+
+  // ---- Daftar event yang ditunda (klik "ditunda" di bar ringkasan)
+  let snoozeListOpen = false;
+  function fmtCountdown(ms) {
+    const sec = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  }
+  function renderSnoozeList() {
+    const box = document.getElementById('aj-snoozelist');
+    if (!box) return;
+    if (!snoozeListOpen || snoozed.size === 0) { box.style.display = 'none'; if (snoozed.size === 0) snoozeListOpen = false; return; }
+    box.style.display = 'block';
+    box.innerHTML = '';
+    const items = [...snoozed.values()].sort((a, b) => a.snoozeUntil - b.snoozeUntil);
+    items.forEach((c) => {
+      const r = document.createElement('div');
+      r.className = 'aj-sz aj-' + c.level;
+      const info = document.createElement('div');
+      info.className = 'aj-sz-info';
+      const t = document.createElement('b');
+      t.textContent = c.eventName + (c.count > 1 ? ' ×' + c.count : '');
+      const sub = document.createElement('span');
+      sub.textContent = (c.a.plate || '-') + ' • muncul lagi ' + fmtCountdown(c.snoozeUntil - Date.now());
+      info.append(t, sub);
+      const show = document.createElement('button');
+      show.type = 'button'; show.textContent = 'Tampilkan'; show.className = 'aj-sz-btn';
+      show.addEventListener('click', () => { const nc = unsnooze(c); bringToTop(nc); renderSnoozeList(); });
+      const go = document.createElement('button');
+      go.type = 'button'; go.textContent = 'Tindak lanjuti'; go.className = 'aj-sz-btn aj-sz-primary';
+      go.addEventListener('click', () => { snoozed.delete(c.key); goToNotification(c.a); layout(); renderSnoozeList(); });
+      r.append(info, show, go);
+      box.appendChild(r);
     });
   }
 
@@ -759,6 +813,7 @@
     fetchAlertTypes();
     checkAlerts();
     timers.push(setInterval(checkAlerts, 2000));
+    timers.push(setInterval(() => { if (snoozeListOpen) renderSnoozeList(); }, 1000));
     timers.push(setInterval(() => { cards.forEach(fillCard); }, 30000));
     askNotifPermission();
   }
