@@ -82,4 +82,4 @@ Setiap event yang muncul sebagai pop-up dicatat di browser ini (disimpan 7 hari)
 - **Ringkasan**: per shift dan per event: total, Dalam SLA, Lewat SLA, Belum ditindaklanjuti, % Dalam SLA, rata-rata respons.
 - **Detail**: satu baris per event: waktu event, nopol, event, level, SLA, waktu muncul, waktu ditindaklanjuti, cara, lama respons, status, alamat.
 
-Lama respons dihitung dari waktu event sampai klik "Tindak lanjuti", atau sampai event terdeteksi selesai bila ditangani tanpa lewat pop-up. Pembagian shift diatur di `SHIFT` (bawaan: Pagi 07:00, Malam 19:00).
+Lama respons dihitung dari waktu event sampai klik "Tindak lanjuti", atau sampai event terdeteksi selesai bila ditangani tanpa lewat pop-up. Pembagian shift diatur di `SHIFT`: Shift 1 07:00–15:00, Shift 2 15:00–23:00, Shift 3 23:00–07:00.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.21
+// @version      2.22
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.21';
+  const VERSI = '2.22';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -56,7 +56,7 @@
   const TUNGGU_MENIT = 5; // event belum ditangani lebih dari sekian menit -> kartu berkedip
   const NOTIF_DESKTOP = true; // notifikasi Windows/Chrome + judul tab berkedip saat tab tidak dilihat
   // Pembagian shift untuk rekap Excel (jam mulai tiap shift).
-  const SHIFT = [{ nama: 'Pagi', mulai: '07:00' }, { nama: 'Malam', mulai: '19:00' }];
+  const SHIFT = [{ nama: 'Shift 1', mulai: '07:00' }, { nama: 'Shift 2', mulai: '15:00' }, { nama: 'Shift 3', mulai: '23:00' }];
   // Level & warna pop-up mengikuti tabel SLA tindak lanjut. Kode di luar tabel = 'lain' (biru).
   const LEVEL = {
     super: { nama: 'SUPER HIGH', kode: ['402', '160', '314'] }, // Micro Sleep, Yawning, Over Driving
