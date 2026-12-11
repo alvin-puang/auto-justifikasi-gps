@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.9';
+  const VERSI = '2.10';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -760,7 +760,7 @@
     const btns = document.createElement('div');
     btns.className = 'aj-btns';
     const b1 = document.createElement('button');
-    b1.type = 'button'; b1.className = 'aj-btn aj-btn-primary'; b1.textContent = apCocok(c.a) ? 'Tindak lanjuti ▶ Auto Pilot' : 'Tindak lanjuti';
+    b1.type = 'button'; b1.className = 'aj-btn aj-btn-primary'; b1.textContent = 'Tindak lanjuti';
     b1.addEventListener('click', () => { goToNotification(c.a); removeCard(c, true); });
     const b2 = document.createElement('button');
     b2.type = 'button'; b2.className = 'aj-btn aj-btn-ghost'; b2.textContent = 'Nanti (' + NANTI_MENIT + ' mnt)';

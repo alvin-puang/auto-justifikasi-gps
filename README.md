@@ -34,7 +34,7 @@ Teks harus sama persis dengan pilihan dropdown JUSTIFIKASI di aplikasi.
 
 ## v2.8: sinkron CCTV Auto Pilot (notif ADAS)
 
-Untuk event **ADAS** Yawning, Micro Sleep, Seat-Belt, Phone, dan Smoking, tombol pop-up berubah menjadi **"Tindak lanjuti ▶ Auto Pilot"**:
+Untuk event **ADAS** Yawning, Micro Sleep, Seat-Belt, Phone, dan Smoking, tombol **"Tindak lanjuti"** di pop-up:
 
 1. List Notifications terbuka di tab Notif ADAS, baris event diberi warna kuning, dan Show Detail terbuka.
 2. CCTV Auto Pilot dimuat otomatis bila belum aktif, lalu tombol START ditekan supaya Auto Pilot memeriksa insiden yang sedang terbuka.
