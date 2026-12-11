@@ -7,7 +7,7 @@ Mengisi otomatis kolom **JUSTIFIKASI** untuk event **Blackzone Alarm, Idle Repor
 2. Nama: `Template Justifikasi`. URL: salin **seluruh** isi `bookmarklet.txt`.
 3. Buka elnusagps.com / petrofingps.com, login, lalu klik bookmark itu sekali setiap kali halaman dibuka / di-refresh.
 
-Bookmark mengambil skrip terbaru langsung dari GitHub setiap diklik, jadi perubahan di repo langsung terpakai (jeda maks. ±5 menit karena cache GitHub).
+Bookmark mengambil skrip terbaru langsung dari GitHub setiap diklik, jadi perubahan di repo langsung terpakai (langsung, tanpa jeda).
 
 ## Pasang lewat Tampermonkey (aktif otomatis, update otomatis)
 Buka https://raw.githubusercontent.com/alvin-puang/auto-justifikasi-gps/main/auto-justifikasi.user.js dengan Tampermonkey terpasang, lalu klik Install.
