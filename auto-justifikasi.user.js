@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.11';
+  const VERSI = '2.12';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -211,6 +211,17 @@
         }
       })
       .catch(() => { /* pakai daftar bawaan */ });
+  }
+  // Alert type yang belum ada di daftar (misal FCW / HMW) dipelajari dari data yang masuk, lalu disimpan.
+  const LEARN_KEY = 'autoJustifikasi.learnedTypes';
+  try { Object.entries(JSON.parse(localStorage.getItem(LEARN_KEY) || '{}')).forEach(([k, v]) => { if (!ALERT_TYPES.has(k)) ALERT_TYPES.set(k, v); }); } catch (e) { /* abaikan */ }
+  function learnType(kode, a) {
+    if (!kode || ALERT_TYPES.has(kode)) return;
+    const nama = String(a.alert_text || a.title || '').trim();
+    if (!nama) return;
+    const rapi = nama === nama.toUpperCase() ? nama.toLowerCase().replace(/\b\w/g, (m) => m.toUpperCase()).replace(/\((\w+)\)/g, (m, x) => '(' + x.toUpperCase() + ')') : nama;
+    ALERT_TYPES.set(kode, rapi);
+    try { const o = JSON.parse(localStorage.getItem(LEARN_KEY) || '{}'); o[kode] = rapi; localStorage.setItem(LEARN_KEY, JSON.stringify(o)); } catch (e) { /* abaikan */ }
   }
   function alertTypeList() {
     EVENT_NAMES.forEach((n) => { if (!ALERT_TYPES.has(String(TEMPLATE[n].kode))) ALERT_TYPES.set(String(TEMPLATE[n].kode), n); });
@@ -915,6 +926,7 @@
       if (!id || seen.has(id)) return;
       seen.add(id);
       const kode = alertCode(a);
+      learnType(kode, a);
       if (popupCodes.has(kode) && dalamJam(a) && !isHandledItem(a)) fresh.push([a, kode]);
     });
     if (!seeded) { seeded = true; return; } // event lama tidak dimunculkan
