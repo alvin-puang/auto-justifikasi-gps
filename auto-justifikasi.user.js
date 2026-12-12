@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.26
+// @version      2.27
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.26';
+  const VERSI = '2.27';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -321,6 +321,15 @@
     apT.textContent = 'Notif ADAS (Yawning, Micro Sleep, Seat-Belt, Phone, Smoking) langsung dijalankan di CCTV Auto Pilot';
     apLab.append(apCb, apT);
     wrap.appendChild(apLab);
+    const hvLab = document.createElement('label');
+    hvLab.style.cssText = 'display:flex;align-items:center;gap:8px;margin:0 14px 8px;padding:8px;border-radius:8px;background:#F0F9FF;cursor:pointer;font-size:12px;';
+    const hvCb = document.createElement('input');
+    hvCb.type = 'checkbox'; hvCb.checked = hoverAktif();
+    hvCb.addEventListener('change', () => localStorage.setItem(HOVER_KEY, hvCb.checked ? '1' : '0'));
+    const hvT = document.createElement('span');
+    hvT.textContent = 'Arahkan kursor ke pop-up = kendaraan langsung dibuka di Vehicle List GPS';
+    hvLab.append(hvCb, hvT);
+    wrap.appendChild(hvLab);
     const rk = document.createElement('div');
     rk.style.cssText = 'margin:0 14px 8px;padding:8px;border-radius:8px;background:#F9FAFB;border:1px solid #EAECF0;';
     const rkT = document.createElement('div');
@@ -598,6 +607,9 @@
   });
   const barisKendaraan = (target) => [...document.querySelectorAll('.sidebar tr.vehicle-table-row')].find((r) => rapatkan(r.textContent).includes(target));
   let vlBusy = false;
+  let lastHoverPlate = '';
+  const HOVER_KEY = 'autoJustifikasi.hoverVL';
+  const hoverAktif = () => localStorage.getItem(HOVER_KEY) !== '0';
   async function openVehicleList(a) {
     if (vlBusy) return;
     const plate = String(a.plate || a.device_name || '').replace(/\s*-\s*(ADAS|GPS)\s*$/i, '').trim();
@@ -606,6 +618,7 @@
     vlBusy = true;
     try {
       const target = rapatkan(plate);
+      lastHoverPlate = target;
       const sb = document.querySelector('.sidebar');
       if (sb) {
         const r = sb.getBoundingClientRect();
@@ -917,6 +930,17 @@
     x.addEventListener('click', (e) => { e.stopPropagation(); snoozeCard(c); }); // ✕ = Nanti
     plate.title = 'Klik: fokus ke pop-up ini & buka kendaraan di Vehicle List GPS';
     plate.addEventListener('click', (e) => { e.stopPropagation(); focusKey = c.key; layout(); openVehicleList(c.a); });
+    // Arahkan kursor ke pop-up (diam ~0,6 detik) = kendaraannya langsung dibuka di Vehicle List GPS.
+    let hoverT = null;
+    box.addEventListener('mouseenter', () => {
+      if (!hoverAktif()) return;
+      clearTimeout(hoverT);
+      hoverT = setTimeout(() => {
+        const pl = rapatkan(String(c.a.plate || '').replace(/\s*-\s*(ADAS|GPS)\s*$/i, ''));
+        if (pl && pl !== lastHoverPlate) { lastHoverPlate = pl; openVehicleList(c.a); }
+      }, 600);
+    });
+    box.addEventListener('mouseleave', () => clearTimeout(hoverT));
     head.addEventListener('click', () => { if (box.classList.contains('aj-compact')) bringToTop(c); });
     const btns = document.createElement('div');
     btns.className = 'aj-btns';
