@@ -77,7 +77,7 @@ Nama level tampil kecil di sebelah judul pop-up. Ubah daftar `LEVEL` di bagian P
 
 ## v2.21: rekap Excel
 
-Setiap event yang muncul sebagai pop-up dicatat di browser ini (disimpan 7 hari). Di pengaturan pop-up pilih periode (Shift ini / 24 jam terakhir / 7 hari terakhir) lalu klik **📊 Download Rekap Excel**. Isi file:
+Setiap event yang muncul sebagai pop-up dicatat di browser ini (disimpan 7 hari). Di pengaturan pop-up bagian **📊 Rekap Excel**, pilih tanggal di kalender dan shift (Shift 1 / 2 / 3 / Semua shift), lalu klik **Download Rekap Excel**. Shift 3 dihitung mulai 23.00 di tanggal yang dipilih sampai 07.00 esok harinya. Isi file:
 
 - **Ringkasan**: per shift dan per event: total, Dalam SLA, Lewat SLA, Belum ditindaklanjuti, % Dalam SLA, rata-rata respons.
 - **Detail**: satu baris per event: waktu event, nopol, event, level, SLA, waktu muncul, waktu ditindaklanjuti, cara, lama respons, status, alamat.

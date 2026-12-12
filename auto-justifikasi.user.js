@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.22
+// @version      2.23
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.22';
+  const VERSI = '2.23';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -299,13 +299,28 @@
     apLab.append(apCb, apT);
     wrap.appendChild(apLab);
     const rk = document.createElement('div');
-    rk.style.cssText = 'display:flex;gap:6px;margin:0 14px 8px;align-items:center;';
+    rk.style.cssText = 'margin:0 14px 8px;padding:8px;border-radius:8px;background:#F9FAFB;border:1px solid #EAECF0;';
+    const rkT = document.createElement('div');
+    rkT.textContent = '📊 Rekap Excel';
+    rkT.style.cssText = 'font-weight:700;font-size:12px;color:#004AAD;margin-bottom:6px;';
+    const rkRow = document.createElement('div');
+    rkRow.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+    const sekarang = shiftDari(Date.now());
+    const isoTgl = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+    const tgl = document.createElement('input');
+    tgl.type = 'date'; tgl.value = isoTgl(sekarang.mulai);
+    tgl.min = isoTgl(Date.now() - 7 * 86400000); tgl.max = isoTgl(Date.now());
+    tgl.title = 'Tanggal shift (Shift 3 dimulai 23.00 di tanggal ini)';
+    tgl.style.cssText = 'flex:1;padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;cursor:pointer;';
+    tgl.addEventListener('click', () => { try { tgl.showPicker(); } catch (e) { /* abaikan */ } });
     const per = document.createElement('select');
-    per.style.cssText = 'flex:1;padding:6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
-    [['shift', 'Shift ini (' + shiftDari(Date.now()).nama + ')'], ['hari', '24 jam terakhir'], ['minggu', '7 hari terakhir']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; per.appendChild(o); });
-    const dl = mk('📊 Download Rekap Excel', true, () => downloadRekap(per.value));
-    dl.style.flex = '1.4';
-    rk.append(per, dl);
+    per.style.cssText = 'flex:1;padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
+    SHIFT.forEach((sh, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = sh.nama + ' (' + sh.mulai + '–' + SHIFT[(i + 1) % SHIFT.length].mulai + ')'; if (sh.nama === sekarang.nama) o.selected = true; per.appendChild(o); });
+    const oAll = document.createElement('option'); oAll.value = 'all'; oAll.textContent = 'Semua shift (1 hari)'; per.appendChild(oAll);
+    rkRow.append(tgl, per);
+    const dl = mk('Download Rekap Excel', true, () => downloadRekap(tgl.value, per.value));
+    dl.style.width = '100%';
+    rk.append(rkT, rkRow, dl);
     wrap.appendChild(rk);
     if ('Notification' in window && Notification.permission !== 'granted') {
       const nb = mk('🔔 Izinkan notifikasi Windows', false, () => Notification.requestPermission().then((p) => { nb.textContent = p === 'granted' ? '✓ Notifikasi aktif' : 'Notifikasi ditolak di browser'; }));
@@ -1009,12 +1024,26 @@
     ].concat(sheets.map((x, i) => ({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: sheetXml(x.rows, x.lebar) })));
     return zip(files);
   }
-  function downloadRekap(periode) {
+  // Rentang waktu sebuah shift pada tanggal tertentu ('YYYY-MM-DD'); shift 'all' = 1 hari operasional.
+  function rentangShift(tanggal, shift) {
+    const [y, mo, d] = String(tanggal).split('-').map(Number);
+    const jam = (x) => x.mulai.split(':').map(Number);
+    const i = shift === 'all' ? 0 : Number(shift);
+    const [h1, m1] = jam(SHIFT[i]);
+    const dari = new Date(y, mo - 1, d, h1, m1).getTime();
+    if (shift === 'all') return { dari, sampai: dari + 86400000, label: tanggal + ' semua shift' };
+    const nxt = SHIFT[(i + 1) % SHIFT.length];
+    const [h2, m2] = jam(nxt);
+    let sampai = new Date(y, mo - 1, d, h2, m2).getTime();
+    if (sampai <= dari) sampai += 86400000;
+    return { dari, sampai, label: tanggal + ' ' + SHIFT[i].nama };
+  }
+  function downloadRekap(tanggal, shift) {
     simpanRekap();
-    const now = Date.now();
-    const dari = periode === 'shift' ? shiftDari(now).mulai : periode === 'hari' ? now - 86400000 : now - 7 * 86400000;
-    const list = Object.keys(rekap).map((id) => Object.assign({ id }, rekap[id])).filter((r) => r.e >= dari || r.m >= dari).sort((x, y) => x.e - y.e);
-    if (!list.length) { toast('Belum ada event tercatat untuk periode ini.', '#B54708'); return; }
+    if (!tanggal) { const t = shiftDari(Date.now()); const dt = new Date(t.mulai); tanggal = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); shift = String(SHIFT.findIndex((x) => x.nama === t.nama)); }
+    const rg = rentangShift(tanggal, shift == null ? 'all' : shift);
+    const list = Object.keys(rekap).map((id) => Object.assign({ id }, rekap[id])).filter((r) => r.e >= rg.dari && r.e < rg.sampai).sort((x, y) => x.e - y.e);
+    if (!list.length) { toast('Belum ada event tercatat untuk ' + rg.label + '.', '#B54708'); return; }
     const H = (t) => ({ v: t, s: 1 });
     // Lembar Ringkasan: per shift, lalu per event
     const ring = [[H('Shift'), H('Total event'), H('Dalam SLA'), H('Lewat SLA'), H('Belum ditindaklanjuti'), H('% Dalam SLA'), H('Rata-rata respons (mnt:dtk)')]];
@@ -1040,8 +1069,7 @@
       { nama: 'Ringkasan', rows: ring, lebar: [28, 12, 12, 12, 20, 12, 24] },
       { nama: 'Detail', rows: det, lebar: [11, 18, 10, 16, 32, 12, 9, 15, 15, 20, 20, 20, 50, 40] },
     ]);
-    const d = new Date();
-    const nama = 'Rekap-Event-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.xlsx';
+    const nama = 'Rekap-Event-' + rg.label.replace(/\s+/g, '-') + '.xlsx';
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a'); link.href = url; link.download = nama;
     document.body.appendChild(link); link.click(); link.remove();
