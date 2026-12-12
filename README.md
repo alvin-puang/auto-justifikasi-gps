@@ -91,3 +91,7 @@ Lama respons dihitung dari waktu event sampai klik "Tindak lanjuti", atau sampai
   - **Jadwal shift**: zona jam shift (07–15, 15–23, 23–07). Contoh WIB.
   - **Tampilkan jam**: zona untuk jam di pop-up dan di file Excel. Contoh WITA.
   - Dengan jadwal WIB dan tampilan WITA, Shift 1 = 07:00–15:00 WIB = 08:00–16:00 WITA.
+
+## v2.26: fokus 1 pop-up saat klik nopol
+
+Klik nopol hitam: hanya pop-up itu yang tampil (kartu lain disembunyikan sementara) dan kendaraan dibuka di Vehicle List GPS. Tindak lanjuti, Nanti, dan ✕ tetap berfungsi; setelah salah satunya diklik, atau klik **Tampilkan semua** di bar atas, semua kartu muncul lagi. Event baru tetap dihitung di bar atas selama mode fokus.
