@@ -95,3 +95,7 @@ Lama respons dihitung dari waktu event sampai klik "Tindak lanjuti", atau sampai
 ## v2.26: fokus 1 pop-up saat klik nopol
 
 Klik nopol hitam: hanya pop-up itu yang tampil (kartu lain disembunyikan sementara) dan kendaraan dibuka di Vehicle List GPS. Tindak lanjuti, Nanti, dan ✕ tetap berfungsi; setelah salah satunya diklik, atau klik **Tampilkan semua** di bar atas, semua kartu muncul lagi. Event baru tetap dihitung di bar atas selama mode fokus.
+
+## v2.27: arahkan kursor = buka di Vehicle List
+
+Arahkan kursor ke pop-up dan diamkan sekitar 0,6 detik: kendaraannya langsung dibuka di Vehicle List GPS (tanpa mode fokus). Kendaraan yang sama tidak dibuka ulang berkali-kali. Bisa dimatikan di pengaturan (centang "Arahkan kursor ke pop-up …").
