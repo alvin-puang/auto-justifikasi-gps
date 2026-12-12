@@ -87,4 +87,7 @@ Lama respons dihitung dari waktu event sampai klik "Tindak lanjuti", atau sampai
 ## v2.24: zona waktu WIB / WITA / WIT
 
 - Jam dari server tanpa zona (mis. "2026-12-12 06:43:19") kini selalu dibaca sebagai WIB, jadi hitung mundur SLA tetap benar walau jam komputer diatur ke WITA/WIT.
-- Pilihan **Zona waktu** di bagian Rekap Excel (bawaan mengikuti jam komputer). Jam di pop-up, pembagian shift, dan isi rekap memakai zona yang dipilih, contoh Shift 1 = 07:00–15:00 WITA.
+- Di bagian Rekap Excel ada dua pilihan (v2.25):
+  - **Jadwal shift**: zona jam shift (07–15, 15–23, 23–07). Contoh WIB.
+  - **Tampilkan jam**: zona untuk jam di pop-up dan di file Excel. Contoh WITA.
+  - Dengan jadwal WIB dan tampilan WITA, Shift 1 = 07:00–15:00 WIB = 08:00–16:00 WITA.

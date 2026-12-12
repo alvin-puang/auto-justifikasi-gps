@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.24
+// @version      2.25
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.24';
+  const VERSI = '2.25';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -31,6 +31,13 @@
   const zOff = () => ZONA[zona] * 3600000;
   const zDate = (ms) => new Date(ms + zOff()); // baca dengan getUTC*()
   const zUtc = (y, mo, d, h, mi) => Date.UTC(y, mo, d, h || 0, mi || 0) - zOff(); // jam di zona terpilih -> ms
+  // Zona jadwal shift (jam shift 07-15 dst. mengikuti zona ini), terpisah dari zona tampilan.
+  const SZONA_KEY = 'autoJustifikasi.zonaShift';
+  let zonaShift = localStorage.getItem(SZONA_KEY);
+  if (!ZONA[zonaShift]) zonaShift = zona;
+  const sOff = () => ZONA[zonaShift] * 3600000;
+  const sDate = (ms) => new Date(ms + sOff());
+  const sUtc = (y, mo, d, h, mi) => Date.UTC(y, mo, d, h || 0, mi || 0) - sOff();
   function parseWaktu(t) {
     if (t == null || t === '') return NaN;
     if (typeof t === 'number') return t;
@@ -320,7 +327,7 @@
     rkT.textContent = '📊 Rekap Excel';
     rkT.style.cssText = 'font-weight:700;font-size:12px;color:#004AAD;margin-bottom:6px;';
     const rkRow = document.createElement('div');
-    rkRow.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
+    rkRow.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-bottom:6px;';
     const sekarang = shiftDari(Date.now());
     const tgl = document.createElement('input');
     tgl.type = 'date'; tgl.value = isoTgl(sekarang.mulai);
@@ -330,24 +337,25 @@
     tgl.addEventListener('click', () => { try { tgl.showPicker(); } catch (e) { /* abaikan */ } });
     const per = document.createElement('select');
     per.style.cssText = 'flex:1;padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
-    SHIFT.forEach((sh, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = sh.nama + ' (' + sh.mulai + '–' + SHIFT[(i + 1) % SHIFT.length].mulai + ' ' + zona + ')'; if (sh.nama === sekarang.nama) o.selected = true; per.appendChild(o); });
+    SHIFT.forEach((sh, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = sh.nama + ' (' + labelJam(sh.mulai, SHIFT[(i + 1) % SHIFT.length].mulai) + ')'; if (sh.nama === sekarang.nama) o.selected = true; per.appendChild(o); });
     const oAll = document.createElement('option'); oAll.value = 'all'; oAll.textContent = 'Semua shift (1 hari)'; per.appendChild(oAll);
     rkRow.append(tgl, per);
-    const zRow = document.createElement('label');
-    zRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;color:#344054;';
-    const zSel = document.createElement('select');
-    zSel.style.cssText = 'flex:1;padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
-    Object.keys(ZONA).forEach((z) => { const o = document.createElement('option'); o.value = z; o.textContent = z + ' (UTC+' + ZONA[z] + ')'; if (z === zona) o.selected = true; zSel.appendChild(o); });
-    zSel.addEventListener('change', () => {
-      zona = zSel.value; localStorage.setItem(ZONA_KEY, zona);
-      cards.forEach(fillCard);
-      wrap.remove(); buildSettings();
-      toast('Zona waktu: ' + zona + '. Jam pop-up, shift & rekap memakai ' + zona + '.');
-    });
-    zRow.append('Zona waktu', zSel);
+    const mkZona = (label, nilai, simpan) => {
+      const row = document.createElement('label');
+      row.style.cssText = 'display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;color:#344054;';
+      const sel = document.createElement('select');
+      sel.style.cssText = 'flex:1;padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
+      Object.keys(ZONA).forEach((z) => { const o = document.createElement('option'); o.value = z; o.textContent = z + ' (UTC+' + ZONA[z] + ')'; if (z === nilai) o.selected = true; sel.appendChild(o); });
+      sel.addEventListener('change', () => { simpan(sel.value); cards.forEach(fillCard); wrap.remove(); buildSettings(); });
+      const sp = document.createElement('span'); sp.textContent = label; sp.style.cssText = 'width:96px;';
+      row.append(sp, sel);
+      return row;
+    };
+    const zRowS = mkZona('Jadwal shift', zonaShift, (v) => { zonaShift = v; localStorage.setItem(SZONA_KEY, v); });
+    const zRow = mkZona('Tampilkan jam', zona, (v) => { zona = v; localStorage.setItem(ZONA_KEY, v); });
     const dl = mk('Download Rekap Excel', true, () => downloadRekap(tgl.value, per.value));
     dl.style.width = '100%';
-    rk.append(rkT, zRow, rkRow, dl);
+    rk.append(rkT, zRowS, zRow, rkRow, dl);
     wrap.appendChild(rk);
     if ('Notification' in window && Notification.permission !== 'granted') {
       const nb = mk('🔔 Izinkan notifikasi Windows', false, () => Notification.requestPermission().then((p) => { nb.textContent = p === 'granted' ? '✓ Notifikasi aktif' : 'Notifikasi ditolak di browser'; }));
@@ -985,19 +993,26 @@
     });
   }
   function shiftDari(ms) {
-    const z = zDate(ms);
+    const z = sDate(ms);
     const menit = z.getUTCHours() * 60 + z.getUTCMinutes();
     const awal = SHIFT.map((x) => { const [h, m] = x.mulai.split(':').map(Number); return { nama: x.nama, menit: h * 60 + m }; }).sort((x, y) => x.menit - y.menit);
     let pilih = null;
     for (const sh of awal) if (menit >= sh.menit) pilih = sh;
     let hari = z.getUTCDate();
     if (!pilih) { pilih = awal[awal.length - 1]; hari -= 1; } // lewat tengah malam: masih shift kemarin
-    const mulai = zUtc(z.getUTCFullYear(), z.getUTCMonth(), hari, Math.floor(pilih.menit / 60), pilih.menit % 60);
-    return { nama: pilih.nama, mulai, label: tglStr(mulai) + ' ' + pilih.nama };
+    const mulai = sUtc(z.getUTCFullYear(), z.getUTCMonth(), hari, Math.floor(pilih.menit / 60), pilih.menit % 60);
+    const sd = sDate(mulai);
+    return { nama: pilih.nama, mulai, label: pad(sd.getUTCDate()) + '/' + pad(sd.getUTCMonth() + 1) + '/' + sd.getUTCFullYear() + ' ' + pilih.nama };
   }
   const pad = (n) => String(n).padStart(2, '0');
+  // "07:00–15:00 WIB" atau, bila zona tampilan berbeda, "07:00–15:00 WIB = 08:00–16:00 WITA"
+  function labelJam(m1, m2) {
+    const geser = (hm) => { const [h, m] = hm.split(':').map(Number); const t = (h * 60 + m + (ZONA[zona] - ZONA[zonaShift]) * 60 + 1440) % 1440; return pad(Math.floor(t / 60)) + ':' + pad(t % 60); };
+    const dasar = m1 + '–' + m2 + ' ' + zonaShift;
+    return zona === zonaShift ? dasar : dasar + ' = ' + geser(m1) + '–' + geser(m2) + ' ' + zona;
+  }
   const tglStr = (ms) => { const d = zDate(ms); return pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); };
-  const isoTgl = (ms) => { const d = zDate(ms); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
+  const isoTgl = (ms) => { const d = sDate(ms); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
   const jamStr = (ms) => { const d = zDate(ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()); };
   const durStr = (det) => (det < 0 ? '-' : '') + Math.floor(Math.abs(det) / 60) + ':' + pad(Math.abs(det) % 60);
   const NAMA_LEVEL = (l) => (LEVEL[l] ? LEVEL[l].nama : '-');
@@ -1061,13 +1076,13 @@
     const jam = (x) => x.mulai.split(':').map(Number);
     const i = shift === 'all' ? 0 : Number(shift);
     const [h1, m1] = jam(SHIFT[i]);
-    const dari = zUtc(y, mo - 1, d, h1, m1);
-    if (shift === 'all') return { dari, sampai: dari + 86400000, label: tanggal + ' semua shift ' + zona };
+    const dari = sUtc(y, mo - 1, d, h1, m1);
+    if (shift === 'all') return { dari, sampai: dari + 86400000, label: tanggal + ' semua shift ' + zonaShift + (zonaShift !== zona ? ' jam ' + zona : '') };
     const nxt = SHIFT[(i + 1) % SHIFT.length];
     const [h2, m2] = jam(nxt);
-    let sampai = zUtc(y, mo - 1, d, h2, m2);
+    let sampai = sUtc(y, mo - 1, d, h2, m2);
     if (sampai <= dari) sampai += 86400000;
-    return { dari, sampai, label: tanggal + ' ' + SHIFT[i].nama + ' ' + zona };
+    return { dari, sampai, label: tanggal + ' ' + SHIFT[i].nama + ' ' + zonaShift + (zonaShift !== zona ? ' jam ' + zona : '') };
   }
   function downloadRekap(tanggal, shift) {
     simpanRekap();
@@ -1077,7 +1092,7 @@
     if (!list.length) { toast('Belum ada event tercatat untuk ' + rg.label + '.', '#B54708'); return; }
     const H = (t) => ({ v: t, s: 1 });
     // Lembar Ringkasan: per shift, lalu per event
-    const ring = [[H('Shift (' + zona + ')'), H('Total event'), H('Dalam SLA'), H('Lewat SLA'), H('Belum ditindaklanjuti'), H('% Dalam SLA'), H('Rata-rata respons (mnt:dtk)')]];
+    const ring = [[H('Shift (jadwal ' + zonaShift + ')'), H('Total event'), H('Dalam SLA'), H('Lewat SLA'), H('Belum ditindaklanjuti'), H('% Dalam SLA'), H('Rata-rata respons (mnt:dtk)')]];
     const grup = (keyFn) => { const m = new Map(); list.forEach((r) => { const k = keyFn(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; };
     const baris = (label, arr) => {
       const dalam = arr.filter((r) => statusOf(r) === 'Dalam SLA').length;
