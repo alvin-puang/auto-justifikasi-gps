@@ -83,3 +83,8 @@ Setiap event yang muncul sebagai pop-up dicatat di browser ini (disimpan 7 hari)
 - **Detail**: satu baris per event: waktu event, nopol, event, level, SLA, waktu muncul, waktu ditindaklanjuti, cara, lama respons, status, alamat.
 
 Lama respons dihitung dari waktu event sampai klik "Tindak lanjuti", atau sampai event terdeteksi selesai bila ditangani tanpa lewat pop-up. Pembagian shift diatur di `SHIFT`: Shift 1 07:00–15:00, Shift 2 15:00–23:00, Shift 3 23:00–07:00.
+
+## v2.24: zona waktu WIB / WITA / WIT
+
+- Jam dari server tanpa zona (mis. "2026-12-12 06:43:19") kini selalu dibaca sebagai WIB, jadi hitung mundur SLA tetap benar walau jam komputer diatur ke WITA/WIT.
+- Pilihan **Zona waktu** di bagian Rekap Excel (bawaan mengikuti jam komputer). Jam di pop-up, pembagian shift, dan isi rekap memakai zona yang dipilih, contoh Shift 1 = 07:00–15:00 WITA.

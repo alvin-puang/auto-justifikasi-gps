@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.23
+// @version      2.24
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.23';
+  const VERSI = '2.24';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -22,6 +22,22 @@
     setTimeout(() => t.remove(), 3500);
   }
   if (window.__autoJustifikasi) { toast('✓ Template Justifikasi sudah aktif'); return; }
+
+  // ---- Zona waktu tampilan, shift & rekap (WIB/WITA/WIT). Jam dari server tanpa zona dianggap WIB.
+  const ZONA = { WIB: 7, WITA: 8, WIT: 9 };
+  const ZONA_KEY = 'autoJustifikasi.zona';
+  let zona = localStorage.getItem(ZONA_KEY);
+  if (!ZONA[zona]) { const o = -new Date().getTimezoneOffset() / 60; zona = o === 8 ? 'WITA' : o === 9 ? 'WIT' : 'WIB'; }
+  const zOff = () => ZONA[zona] * 3600000;
+  const zDate = (ms) => new Date(ms + zOff()); // baca dengan getUTC*()
+  const zUtc = (y, mo, d, h, mi) => Date.UTC(y, mo, d, h || 0, mi || 0) - zOff(); // jam di zona terpilih -> ms
+  function parseWaktu(t) {
+    if (t == null || t === '') return NaN;
+    if (typeof t === 'number') return t;
+    const s = String(t).trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) return new Date(s.replace(' ', 'T') + '+07:00').getTime();
+    return new Date(s).getTime();
+  }
 
   // ================== PENGATURAN (boleh diubah) ==================
   // "default" = pilihan yang langsung terisi otomatis.
@@ -306,7 +322,6 @@
     const rkRow = document.createElement('div');
     rkRow.style.cssText = 'display:flex;gap:6px;margin-bottom:6px;';
     const sekarang = shiftDari(Date.now());
-    const isoTgl = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
     const tgl = document.createElement('input');
     tgl.type = 'date'; tgl.value = isoTgl(sekarang.mulai);
     tgl.min = isoTgl(Date.now() - 7 * 86400000); tgl.max = isoTgl(Date.now());
@@ -315,12 +330,24 @@
     tgl.addEventListener('click', () => { try { tgl.showPicker(); } catch (e) { /* abaikan */ } });
     const per = document.createElement('select');
     per.style.cssText = 'flex:1;padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
-    SHIFT.forEach((sh, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = sh.nama + ' (' + sh.mulai + '–' + SHIFT[(i + 1) % SHIFT.length].mulai + ')'; if (sh.nama === sekarang.nama) o.selected = true; per.appendChild(o); });
+    SHIFT.forEach((sh, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = sh.nama + ' (' + sh.mulai + '–' + SHIFT[(i + 1) % SHIFT.length].mulai + ' ' + zona + ')'; if (sh.nama === sekarang.nama) o.selected = true; per.appendChild(o); });
     const oAll = document.createElement('option'); oAll.value = 'all'; oAll.textContent = 'Semua shift (1 hari)'; per.appendChild(oAll);
     rkRow.append(tgl, per);
+    const zRow = document.createElement('label');
+    zRow.style.cssText = 'display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;color:#344054;';
+    const zSel = document.createElement('select');
+    zSel.style.cssText = 'flex:1;padding:5px 6px;border:1px solid #D0D5DD;border-radius:6px;font-size:12px;background:#fff;';
+    Object.keys(ZONA).forEach((z) => { const o = document.createElement('option'); o.value = z; o.textContent = z + ' (UTC+' + ZONA[z] + ')'; if (z === zona) o.selected = true; zSel.appendChild(o); });
+    zSel.addEventListener('change', () => {
+      zona = zSel.value; localStorage.setItem(ZONA_KEY, zona);
+      cards.forEach(fillCard);
+      wrap.remove(); buildSettings();
+      toast('Zona waktu: ' + zona + '. Jam pop-up, shift & rekap memakai ' + zona + '.');
+    });
+    zRow.append('Zona waktu', zSel);
     const dl = mk('Download Rekap Excel', true, () => downloadRekap(tgl.value, per.value));
     dl.style.width = '100%';
-    rk.append(rkT, rkRow, dl);
+    rk.append(rkT, zRow, rkRow, dl);
     wrap.appendChild(rk);
     if ('Notification' in window && Notification.permission !== 'granted') {
       const nb = mk('🔔 Izinkan notifikasi Windows', false, () => Notification.requestPermission().then((p) => { nb.textContent = p === 'granted' ? '✓ Notifikasi aktif' : 'Notifikasi ditolak di browser'; }));
@@ -384,9 +411,12 @@
     const g = typeof a.alert_group_id === 'string' && a.alert_group_id.match(/^[^-]+-(\d+)-/);
     return g ? g[1] : '';
   }
+  const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   function fmtTime(t) {
-    const d = new Date(t);
-    return isNaN(d) ? (t || '') : d.toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const ms = parseWaktu(t);
+    if (isNaN(ms)) return t || '';
+    const z = zDate(ms);
+    return pad(z.getUTCDate()) + ' ' + BLN[z.getUTCMonth()] + ', ' + pad(z.getUTCHours()) + '.' + pad(z.getUTCMinutes()) + '.' + pad(z.getUTCSeconds()) + ' ' + zona;
   }
   function beep() {
     if (!POPUP_BUNYI) return;
@@ -708,9 +738,9 @@
     return stack;
   }
   function relTime(t) {
-    const d = new Date(t);
-    if (isNaN(d)) return '';
-    const m = Math.round((Date.now() - d.getTime()) / 60000);
+    const ms = parseWaktu(t);
+    if (isNaN(ms)) return '';
+    const m = Math.round((Date.now() - ms) / 60000);
     return m <= 0 ? 'baru saja' : m < 60 ? m + ' menit lalu' : Math.round(m / 60) + ' jam lalu';
   }
   // ---- Kartu pop-up: kartu terbaru tampil penuh, sisanya diringkas 1 baris.
@@ -751,7 +781,7 @@
   }
   let openKey = null;
   function waktuEvent(c) {
-    const t = new Date((c.a && (c.a.start_alert || c.a.time)) || NaN).getTime();
+    const t = parseWaktu(c.a && (c.a.start_alert || c.a.time));
     return isNaN(t) ? (c.firstShown || c.touched || 0) : t;
   }
   function layout() {
@@ -806,7 +836,7 @@
   const mmss = (det) => Math.floor(det / 60) + ':' + String(det % 60).padStart(2, '0');
   function slaOf(c) { return SLA_MENIT[String(c.kode)] || TUNGGU_MENIT; }
   function waktuMulaiSla(a) {
-    const t = new Date(a && (a.start_alert || a.time)).getTime();
+    const t = parseWaktu(a && (a.start_alert || a.time));
     return isNaN(t) || t > Date.now() ? Date.now() : t;
   }
   function fillCard(c) {
@@ -934,7 +964,7 @@
   function catatEvent(a, eventName, kode) {
     const id = a.alert_group_id || a.id;
     if (!id || rekap[id]) return;
-    const t = new Date(a.start_alert || a.time).getTime();
+    const t = parseWaktu(a.start_alert || a.time);
     rekap[id] = { e: isNaN(t) ? Date.now() : t, m: Date.now(), p: String(a.plate || a.device_name || a.imei || ''), n: eventName, k: String(kode), l: levelOf(kode), s: SLA_MENIT[String(kode)] || TUNGGU_MENIT, ad: a.address || '' };
     rekapDirty = true;
   }
@@ -955,19 +985,20 @@
     });
   }
   function shiftDari(ms) {
-    const d = new Date(ms);
-    const menit = d.getHours() * 60 + d.getMinutes();
+    const z = zDate(ms);
+    const menit = z.getUTCHours() * 60 + z.getUTCMinutes();
     const awal = SHIFT.map((x) => { const [h, m] = x.mulai.split(':').map(Number); return { nama: x.nama, menit: h * 60 + m }; }).sort((x, y) => x.menit - y.menit);
     let pilih = null;
     for (const sh of awal) if (menit >= sh.menit) pilih = sh;
-    const tgl = new Date(d);
-    if (!pilih) { pilih = awal[awal.length - 1]; tgl.setDate(tgl.getDate() - 1); } // lewat tengah malam: masih shift kemarin
-    tgl.setHours(Math.floor(pilih.menit / 60), pilih.menit % 60, 0, 0);
-    return { nama: pilih.nama, mulai: tgl.getTime(), label: tglStr(tgl.getTime()) + ' ' + pilih.nama };
+    let hari = z.getUTCDate();
+    if (!pilih) { pilih = awal[awal.length - 1]; hari -= 1; } // lewat tengah malam: masih shift kemarin
+    const mulai = zUtc(z.getUTCFullYear(), z.getUTCMonth(), hari, Math.floor(pilih.menit / 60), pilih.menit % 60);
+    return { nama: pilih.nama, mulai, label: tglStr(mulai) + ' ' + pilih.nama };
   }
   const pad = (n) => String(n).padStart(2, '0');
-  const tglStr = (ms) => { const d = new Date(ms); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); };
-  const jamStr = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
+  const tglStr = (ms) => { const d = zDate(ms); return pad(d.getUTCDate()) + '/' + pad(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); };
+  const isoTgl = (ms) => { const d = zDate(ms); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
+  const jamStr = (ms) => { const d = zDate(ms); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()); };
   const durStr = (det) => (det < 0 ? '-' : '') + Math.floor(Math.abs(det) / 60) + ':' + pad(Math.abs(det) % 60);
   const NAMA_LEVEL = (l) => (LEVEL[l] ? LEVEL[l].nama : '-');
   function statusOf(r) {
@@ -1030,23 +1061,23 @@
     const jam = (x) => x.mulai.split(':').map(Number);
     const i = shift === 'all' ? 0 : Number(shift);
     const [h1, m1] = jam(SHIFT[i]);
-    const dari = new Date(y, mo - 1, d, h1, m1).getTime();
-    if (shift === 'all') return { dari, sampai: dari + 86400000, label: tanggal + ' semua shift' };
+    const dari = zUtc(y, mo - 1, d, h1, m1);
+    if (shift === 'all') return { dari, sampai: dari + 86400000, label: tanggal + ' semua shift ' + zona };
     const nxt = SHIFT[(i + 1) % SHIFT.length];
     const [h2, m2] = jam(nxt);
-    let sampai = new Date(y, mo - 1, d, h2, m2).getTime();
+    let sampai = zUtc(y, mo - 1, d, h2, m2);
     if (sampai <= dari) sampai += 86400000;
-    return { dari, sampai, label: tanggal + ' ' + SHIFT[i].nama };
+    return { dari, sampai, label: tanggal + ' ' + SHIFT[i].nama + ' ' + zona };
   }
   function downloadRekap(tanggal, shift) {
     simpanRekap();
-    if (!tanggal) { const t = shiftDari(Date.now()); const dt = new Date(t.mulai); tanggal = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); shift = String(SHIFT.findIndex((x) => x.nama === t.nama)); }
+    if (!tanggal) { const t = shiftDari(Date.now()); tanggal = isoTgl(t.mulai); shift = String(SHIFT.findIndex((x) => x.nama === t.nama)); }
     const rg = rentangShift(tanggal, shift == null ? 'all' : shift);
     const list = Object.keys(rekap).map((id) => Object.assign({ id }, rekap[id])).filter((r) => r.e >= rg.dari && r.e < rg.sampai).sort((x, y) => x.e - y.e);
     if (!list.length) { toast('Belum ada event tercatat untuk ' + rg.label + '.', '#B54708'); return; }
     const H = (t) => ({ v: t, s: 1 });
     // Lembar Ringkasan: per shift, lalu per event
-    const ring = [[H('Shift'), H('Total event'), H('Dalam SLA'), H('Lewat SLA'), H('Belum ditindaklanjuti'), H('% Dalam SLA'), H('Rata-rata respons (mnt:dtk)')]];
+    const ring = [[H('Shift (' + zona + ')'), H('Total event'), H('Dalam SLA'), H('Lewat SLA'), H('Belum ditindaklanjuti'), H('% Dalam SLA'), H('Rata-rata respons (mnt:dtk)')]];
     const grup = (keyFn) => { const m = new Map(); list.forEach((r) => { const k = keyFn(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return m; };
     const baris = (label, arr) => {
       const dalam = arr.filter((r) => statusOf(r) === 'Dalam SLA').length;
@@ -1060,7 +1091,7 @@
     grup((r) => r.n).forEach((arr, k) => ring.push(baris(k, arr)));
     ring.push([], [{ v: 'Total', s: 5 }].concat(baris('', list).slice(1)));
     // Lembar Detail
-    const det = [[H('Tanggal'), H('Shift'), H('Waktu event'), H('Nopol'), H('Event'), H('Level'), H('SLA (mnt)'), H('Muncul di pop-up'), H('Ditindaklanjuti'), H('Cara'), H('Lama respons (mnt:dtk)'), H('Status'), H('Alamat'), H('Alert group ID')]];
+    const det = [[H('Tanggal'), H('Shift'), H('Waktu event (' + zona + ')'), H('Nopol'), H('Event'), H('Level'), H('SLA (mnt)'), H('Muncul di pop-up (' + zona + ')'), H('Ditindaklanjuti (' + zona + ')'), H('Cara'), H('Lama respons (mnt:dtk)'), H('Status'), H('Alamat'), H('Alert group ID')]];
     list.forEach((r) => {
       const st = statusOf(r);
       det.push([tglStr(r.e), shiftDari(r.e).label, jamStr(r.e), r.p, r.n, NAMA_LEVEL(r.l), r.s, jamStr(r.m), r.t ? jamStr(r.t) : '', r.c || '', r.t ? durStr(Math.round((r.t - r.e) / 1000)) : '', { v: st, s: st === 'Dalam SLA' ? 2 : st === 'Lewat SLA' ? 3 : 4 }, r.ad, r.id]);
