@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.27
+// @version      2.28
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.27';
+  const VERSI = '2.28';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -692,6 +692,8 @@
       .aj-plate{cursor:pointer;transition:background .15s}.aj-plate:hover{background:#1849A9}.aj-plate::after{content:' 🔍';font-size:11px}.aj-plate{display:inline-block;background:#101828;color:#fff;font-weight:700;letter-spacing:.5px;padding:4px 10px;border-radius:6px;font-size:13px;margin-bottom:8px}
       .aj-row{display:flex;gap:6px;margin:3px 0;line-height:1.4}
       .aj-row i{font-style:normal;width:18px;flex:none;text-align:center}
+      .aj-bucket{display:inline-block;padding:1px 10px;border-radius:999px;font-weight:700;font-size:12px;border:1px solid rgba(16,24,40,.12)}
+      .aj-bucket-none{background:#F2F4F7;color:#667085;font-weight:500}
       .aj-note{margin:8px 0 0;padding:6px 10px;background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;color:#B54708;font-size:12px}
       .aj-btns{display:flex;gap:8px;padding:12px 14px 14px}
       .aj-btn{flex:1;border-radius:8px;padding:9px 10px;cursor:pointer;font-weight:600;font-size:13px;transition:filter .15s}
@@ -867,6 +869,31 @@
     const t = parseWaktu(a && (a.start_alert || a.time));
     return isNaN(t) || t > Date.now() ? Date.now() : t;
   }
+  // Kondisi kendaraan dari bucket di Vehicle List GPS (mis. Muatan / Kosong / Bongkar / Di Depot) beserta warnanya.
+  function bucketOf(a) {
+    const vm = trackingComponent();
+    if (!vm || !vm.vehicleBuckets) return null;
+    const vb = vm.vehicleBuckets;
+    const cand = [a.imei, typeof a.alert_group_id === 'string' ? a.alert_group_id.split('-')[0] : null].filter(Boolean).map(String);
+    let b = null;
+    for (const k of cand) if (vb[k]) { b = vb[k]; break; }
+    if (!b) { // notif ADAS memakai IMEI kamera: cari kendaraan GPS lewat nopol
+      const plate = rapatkan(String(a.plate || '').replace(/\s*-\s*(ADAS|GPS)\s*$/i, ''));
+      const jalur = plate && cariJalur(vm.treeData, plate, []);
+      const node = jalur && jalur[jalur.length - 1];
+      if (node && vb[String(node.id)]) b = vb[String(node.id)];
+    }
+    if (!b) return { nama: 'Belum ada bucket', warna: '' };
+    const info = (vm.bucketList || []).find((x) => String(x.id) === String(b.id)) || b;
+    const nama = info.name || info.bucket_name || info.label || info.title || b.name || ('Bucket ' + b.id);
+    return { nama: String(nama), warna: info.color || b.color || '' };
+  }
+  function warnaTeks(bg) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(String(bg).trim());
+    if (!m) return '#fff';
+    const [r, g, b] = [m[1], m[2], m[3]].map((h) => parseInt(h, 16));
+    return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#101828' : '#fff';
+  }
   function fillCard(c) {
     const a = c.a;
     const when = a.start_alert || a.time;
@@ -893,6 +920,14 @@
     };
     row('🕒', fmtTime(when) + (c.count > 1 ? '  (muncul ' + c.count + 'x)' : ''));
     row('🔔', a.alert_text || a.title);
+    const bk = bucketOf(a);
+    if (bk) {
+      const r = document.createElement('div'); r.className = 'aj-row';
+      const i = document.createElement('i'); i.textContent = '📦';
+      const sp = document.createElement('span'); sp.className = 'aj-bucket'; sp.textContent = bk.nama;
+      if (bk.warna) { sp.style.background = bk.warna; sp.style.color = warnaTeks(bk.warna); } else sp.classList.add('aj-bucket-none');
+      r.append(i, sp); c.rows.appendChild(r);
+    }
     row('📍', a.address);
     row('⏱', 'SLA ' + sla + ' menit • ' + (lewat ? 'LEWAT SLA ' + mmss(-sisa) + ' — segera tangani!' : 'sisa ' + mmss(sisa)));
   }

@@ -99,3 +99,7 @@ Klik nopol hitam: hanya pop-up itu yang tampil (kartu lain disembunyikan sementa
 ## v2.27: arahkan kursor = buka di Vehicle List
 
 Arahkan kursor ke pop-up dan diamkan sekitar 0,6 detik: kendaraannya langsung dibuka di Vehicle List GPS (tanpa mode fokus). Kendaraan yang sama tidak dibuka ulang berkali-kali. Bisa dimatikan di pengaturan (centang "Arahkan kursor ke pop-up …").
+
+## v2.28: kondisi bucket di pop-up
+
+Di bawah nama alert tampil bucket kendaraan dari Vehicle List GPS (mis. Muatan / Kosong / Bongkar / Di Depot) dengan warna bucket-nya. Untuk notif ADAS, bucket dicari lewat nopol kendaraan GPS-nya. Bila kendaraan belum dimasukkan ke bucket tampil "Belum ada bucket". Ikut berubah otomatis bila bucket diganti.
