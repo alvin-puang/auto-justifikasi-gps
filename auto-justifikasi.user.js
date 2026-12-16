@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.29
+// @version      2.30
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.29';
+  const VERSI = '2.30';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -1416,6 +1416,14 @@
     // yang diperlambat Chrome saat tab tidak dilihat).
     watchSources();
     timers.push(setInterval(watchSources, 3000));
+    // Daftar bucket aplikasi hanya dimuat sekali saat halaman dibuka. Kalau saat itu gagal (kosong),
+    // menu klik-kanan Bucket jadi kosong: muat ulang daftarnya (hanya membaca, tidak mengubah bucket).
+    const cekBucket = () => {
+      const vm = trackingComponent();
+      if (vm && Array.isArray(vm.bucketList) && vm.bucketList.length === 0 && typeof vm.getBucketList === 'function') { try { vm.getBucketList(); } catch (e) { /* abaikan */ } }
+    };
+    cekBucket();
+    timers.push(setInterval(cekBucket, 30000));
     timers.push(setInterval(() => { if (snoozeListOpen) renderSnoozeList(); }, 1000));
     timers.push(setInterval(() => { cards.forEach(fillCard); updateTitleBlink(); }, 1000)); // hitung mundur SLA
     askNotifPermission();
