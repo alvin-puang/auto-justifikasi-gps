@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.28
+// @version      2.29
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.28';
+  const VERSI = '2.29';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -77,6 +77,9 @@
   const POPUP_BUNYI = true; // bunyi "beep" saat pop-up muncul
   const NANTI_MENIT = 2; // tombol "Nanti": pop-up muncul lagi setelah sekian menit
   const TUNGGU_MENIT = 5; // event belum ditangani lebih dari sekian menit -> kartu berkedip
+  const AWAL_MIN_MENIT = 60; // saat diaktifkan: event Open sejak awal shift berjalan (minimal 60 menit ke belakang) ikut dimunculkan
+  const ULANG_JUMLAH = 3; // kendaraan + event yang sama sebanyak ini ...
+  const ULANG_MENIT = 15; // ... dalam sekian menit -> ditandai "berulang"
   const NOTIF_DESKTOP = true; // notifikasi Windows/Chrome + judul tab berkedip saat tab tidak dilihat
   // Pembagian shift untuk rekap Excel (jam mulai tiap shift).
   const SHIFT = [{ nama: 'Shift 1', mulai: '07:00' }, { nama: 'Shift 2', mulai: '15:00' }, { nama: 'Shift 3', mulai: '23:00' }];
@@ -692,6 +695,8 @@
       .aj-plate{cursor:pointer;transition:background .15s}.aj-plate:hover{background:#1849A9}.aj-plate::after{content:' 🔍';font-size:11px}.aj-plate{display:inline-block;background:#101828;color:#fff;font-weight:700;letter-spacing:.5px;padding:4px 10px;border-radius:6px;font-size:13px;margin-bottom:8px}
       .aj-row{display:flex;gap:6px;margin:3px 0;line-height:1.4}
       .aj-row i{font-style:normal;width:18px;flex:none;text-align:center}
+      .aj-title .aj-ulang-pill{display:inline;margin-left:6px;padding:0 6px;border-radius:999px;background:#FDB022;color:#101828;font-weight:800}
+      .aj-ulang .aj-body{box-shadow:inset 4px 0 0 #FDB022}
       .aj-bucket{display:inline-block;padding:1px 10px;border-radius:999px;font-weight:700;font-size:12px;border:1px solid rgba(16,24,40,.12)}
       .aj-bucket-none{background:#F2F4F7;color:#667085;font-weight:500}
       .aj-note{margin:8px 0 0;padding:6px 10px;background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;color:#B54708;font-size:12px}
@@ -909,6 +914,10 @@
     w.textContent = lewat ? '⚠ lewat ' + mmss(-sisa) : '⏱ sisa ' + mmss(sisa);
     c.sub.appendChild(w);
     c.box.classList.toggle('aj-late', lewat);
+    const ulang = jumlahUlang(c.key);
+    const berulang = ulang >= ULANG_JUMLAH;
+    c.box.classList.toggle('aj-ulang', berulang);
+    if (berulang) { const u = document.createElement('span'); u.className = 'aj-ulang-pill'; u.textContent = '🔁 ' + ulang + 'x/' + ULANG_MENIT + 'm'; c.sub.appendChild(u); }
     c.plate.textContent = a.plate || a.device_name || a.imei || '-';
     c.rows.innerHTML = '';
     const row = (ic, text) => {
@@ -920,6 +929,7 @@
     };
     row('🕒', fmtTime(when) + (c.count > 1 ? '  (muncul ' + c.count + 'x)' : ''));
     row('🔔', a.alert_text || a.title);
+    if (berulang) row('🔁', 'BERULANG ' + ulang + 'x dalam ' + ULANG_MENIT + ' menit terakhir — perhatikan kendaraan ini!');
     const bk = bucketOf(a);
     if (bk) {
       const r = document.createElement('div'); r.className = 'aj-row';
@@ -989,9 +999,28 @@
     box.append(head, body, btns);
     return c;
   }
+  // Riwayat event per kendaraan + jenis event, untuk menandai event yang berulang.
+  const riwayat = new Map(); // key -> Map(id -> waktu event)
+  function catatUlang(key, a) {
+    const id = a.alert_group_id || a.id || Math.random();
+    let t = parseWaktu(a.start_alert || a.time); if (isNaN(t)) t = Date.now();
+    if (!riwayat.has(key)) riwayat.set(key, new Map());
+    const m = riwayat.get(key); m.set(id, t);
+    const lama = Date.now() - 3 * 3600000;
+    m.forEach((v, k) => { if (v < lama) m.delete(k); });
+  }
+  function jumlahUlang(key) {
+    const m = riwayat.get(key); if (!m) return 0;
+    const dari = Date.now() - ULANG_MENIT * 60000;
+    let n = 0; m.forEach((v) => { if (v >= dari) n++; });
+    return n;
+  }
   function showPopup(a, eventName, kode) {
     kode = kode != null ? String(kode) : alertCode(a);
     const key = String(a.plate || a.imei || '') + '|' + eventName;
+    const sebelum = jumlahUlang(key);
+    catatUlang(key, a);
+    if (sebelum < ULANG_JUMLAH && jumlahUlang(key) >= ULANG_JUMLAH && seeded) { beep(); setTimeout(beep, 400); }
     const id = a.alert_group_id || a.id;
     const host = cardsHost();
     catatEvent(a, eventName, kode);
@@ -1308,7 +1337,23 @@
       learnType(kode, a);
       if (popupCodes.has(kode) && !isHandledItem(a)) fresh.push([a, kode]);
     });
-    if (!seeded) { seeded = true; return; } // event lama tidak dimunculkan
+    if (!seeded) { // pertama kali aktif: munculkan event yang masih Open & belum ditangani
+      seeded = true;
+      const comp = notifComponent();
+      const byId = new Map();
+      list.forEach((x) => { const id = x.alert_group_id || x.id; if (!id) return; if (!byId.has(id)) byId.set(id, []); byId.get(id).push(x); });
+      const batas = Math.min(shiftDari(Date.now()).mulai, Date.now() - AWAL_MIN_MENIT * 60000);
+      const awal = fresh.filter(([a]) => {
+        const id = a.alert_group_id || a.id;
+        if ((byId.get(id) || []).some((x) => isHandledItem(x, comp))) return false;
+        const t = parseWaktu(a.start_alert || a.time);
+        return !isNaN(t) && t >= batas;
+      });
+      awal.sort((x, y) => parseWaktu(x[0].start_alert || x[0].time) - parseWaktu(y[0].start_alert || y[0].time));
+      awal.forEach(([a, kode]) => showPopup(a, namaAlert(kode, a), kode));
+      if (awal.length) { beep(); toast('🔔 ' + awal.length + ' event Open yang belum ditangani dimunculkan'); }
+      return;
+    }
     if (fresh.length) {
       fresh.forEach(([a, kode]) => {
         showPopup(a, namaAlert(kode, a), kode);

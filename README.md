@@ -103,3 +103,8 @@ Arahkan kursor ke pop-up dan diamkan sekitar 0,6 detik: kendaraannya langsung di
 ## v2.28: kondisi bucket di pop-up
 
 Di bawah nama alert tampil bucket kendaraan dari Vehicle List GPS (mis. Muatan / Kosong / Bongkar / Di Depot) dengan warna bucket-nya. Untuk notif ADAS, bucket dicari lewat nopol kendaraan GPS-nya. Bila kendaraan belum dimasukkan ke bucket tampil "Belum ada bucket". Ikut berubah otomatis bila bucket diganti.
+
+## v2.29: event Open saat aktif + tanda berulang
+
+- Saat bookmark diklik (mis. setelah refresh atau ganti shift), event yang **masih Open dan belum ditangani** sejak awal shift berjalan (minimal 60 menit ke belakang) langsung dimunculkan. Event yang sudah CLOSED / sudah ada hasil audit tidak dimunculkan.
+- Kendaraan + event yang sama muncul **3x dalam 15 menit** ditandai "🔁 3x/15m", garis kuning di kartu, dan baris "BERULANG …", disertai bunyi ganda. Ubah `ULANG_JUMLAH` / `ULANG_MENIT` di PENGATURAN bila perlu.
