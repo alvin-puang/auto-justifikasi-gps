@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Template Justifikasi Otomatis - ElnusaGPS / PetrofinGPS
 // @namespace    elnusagps-justifikasi
-// @version      2.30
+// @version      2.31
 // @description  Pop-up event baru + mengisi otomatis pilihan JUSTIFIKASI untuk event Blackzone Alarm, Idle Report, Idle Time & Max Parking. Tidak pernah menekan tombol simpan: operator tetap wajib cek & submit sendiri.
 // @match        https://elnusagps.com/v3/*
 // @match        https://petrofingps.com/v3/*
@@ -13,7 +13,7 @@
 
 (function () {
   'use strict';
-  const VERSI = '2.30';
+  const VERSI = '2.31';
   function toast(msg, color) {
     const t = document.createElement('div');
     t.textContent = msg;
@@ -529,9 +529,21 @@
     return AP_KODE.includes(alertCode(a)) || AP_KATEGORI.test(String(a.alert_text || a.title || ''));
   }
   let apLoading = null;
+  // Kode CCTV Auto Pilot diunduh lebih dulu di latar belakang (tanpa dijalankan), supaya
+  // Tindak lanjuti notif ADAS pertama tidak perlu menunggu unduhan.
+  let apText = null;
+  function prefetchAutoPilot() {
+    if (apText || !apAktif() || (window.ElnusaAutoPilot && window.ElnusaAutoPilot.__bm)) return;
+    const coba = (i) => { if (i >= AP_SRC.length) return; fetch(AP_SRC[i], { cache: 'no-store' }).then((r) => { if (!r.ok) throw 0; return r.text(); }).then((t) => { if (/ElnusaAutoPilot/.test(t)) apText = t; else throw 0; }).catch(() => coba(i + 1)); };
+    coba(0);
+  }
   function loadAutoPilot() {
     if (window.ElnusaAutoPilot && window.ElnusaAutoPilot.__bm) return Promise.resolve(window.ElnusaAutoPilot);
     if (apLoading) return apLoading;
+    if (apText) {
+      try { const s = document.createElement('script'); s.textContent = apText; document.body.appendChild(s); } catch (e) { /* lanjut cara biasa */ }
+      if (window.ElnusaAutoPilot) return Promise.resolve(window.ElnusaAutoPilot);
+    }
     apLoading = new Promise((resolve, reject) => {
       const tryLoad = (i) => {
         if (i >= AP_SRC.length) { apLoading = null; reject(new Error('CCTV Auto Pilot gagal dimuat')); return; }
@@ -592,7 +604,7 @@
   }
   const rapatkan = (t) => String(t || '').toUpperCase().replace(/\s+/g, '');
   const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function tunggu(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await tidur(200); } return null; }
+  async function tunggu(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await tidur(40); } return null; }
   // Jalur dari grup teratas sampai kendaraan di pohon Vehicle List (mis. FT SAMARINDA > MOR VI > ... > nopol).
   const teksPolos = (html) => String(html || '').replace(/<[^>]*>/g, ' ');
   function cariJalur(nodes, target, jalur) {
@@ -625,7 +637,7 @@
       const sb = document.querySelector('.sidebar');
       if (sb) {
         const r = sb.getBoundingClientRect();
-        if (r.width < 100 || r.left > window.innerWidth - 60) { try { vm.toggleSidebar(); } catch (e) { /* abaikan */ } await tidur(600); }
+        if (r.width < 100 || r.left > window.innerWidth - 60) { try { vm.toggleSidebar(); } catch (e) { /* abaikan */ } await tunggu(() => { const q = sb.getBoundingClientRect(); return q.width >= 100 && q.left <= window.innerWidth - 60; }, 1500); }
       }
       // Kalau daftar sedang hasil pencarian (1 nopol), kembalikan dulu ke daftar semua kendaraan.
       if (vm.keyword) {
@@ -633,7 +645,6 @@
         const clr = vsel && vsel.querySelector('.vs__clear');
         if (clr) clr.click(); else vm.keyword = null;
         await tunggu(() => !vm.keyword && document.querySelector('.sidebar tr.vehicle-table-group-row'), 5000);
-        await tidur(500);
       }
       let jalur = cariJalur(vm.treeData, target, []);
       if (!jalur) { // data pohon belum dimuat: buka grup teratas dulu
@@ -913,6 +924,7 @@
     w.className = 'aj-wait';
     w.textContent = lewat ? '⚠ lewat ' + mmss(-sisa) : '⏱ sisa ' + mmss(sisa);
     c.sub.appendChild(w);
+    c.waitEl = w;
     c.box.classList.toggle('aj-late', lewat);
     const ulang = jumlahUlang(c.key);
     const berulang = ulang >= ULANG_JUMLAH;
@@ -940,6 +952,18 @@
     }
     row('📍', a.address);
     row('⏱', 'SLA ' + sla + ' menit • ' + (lewat ? 'LEWAT SLA ' + mmss(-sisa) + ' — segera tangani!' : 'sisa ' + mmss(sisa)));
+    c.slaEl = c.rows.lastChild && c.rows.lastChild.lastChild;
+    c.filledAt = Date.now();
+  }
+  // Tiap detik: cukup perbarui angka hitung mundur (kartu lengkap digambar ulang tiap 30 detik / saat ada event).
+  function tickCard(c) {
+    if (!c.waitEl || !c.slaEl || Date.now() - (c.filledAt || 0) > 30000) { fillCard(c); return; }
+    const sla = slaOf(c);
+    const sisa = Math.round((c.slaStart + sla * 60000 - Date.now()) / 1000);
+    const lewat = sisa < 0;
+    c.waitEl.textContent = lewat ? '⚠ lewat ' + mmss(-sisa) : '⏱ sisa ' + mmss(sisa);
+    c.slaEl.textContent = 'SLA ' + sla + ' menit • ' + (lewat ? 'LEWAT SLA ' + mmss(-sisa) + ' — segera tangani!' : 'sisa ' + mmss(sisa));
+    if (c.box.classList.contains('aj-late') !== lewat) c.box.classList.toggle('aj-late', lewat);
   }
   function buildCard(a, eventName, kode, key) {
     const box = document.createElement('div');
@@ -1393,13 +1417,15 @@
     // Posisi pop-up diperbarui setiap frame layar supaya ikut bergerak bersamaan dengan menu kiri (tanpa jeda).
     let rafOn = true;
     let notifCache = null;
+    let modalCache = null;
     (function follow() {
       if (!rafOn) return;
       if (stack && document.body.contains(stack) && stack.childElementCount) {
         ensureStack();
         // Saat jendela aplikasi (List Notifications, Show Detail / Incident Center, form eskalasi) terbuka, pop-up disembunyikan
         // supaya tidak menutupi isinya. Muncul lagi otomatis setelah jendela ditutup.
-        const modal = [...document.querySelectorAll('.con-vs-popup')].some((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden');
+        if (!modalCache || Date.now() - modalCache.t > 150) modalCache = { t: Date.now(), v: [...document.querySelectorAll('.con-vs-popup')].some((e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden') };
+        const modal = modalCache.v;
         if (!notifCache || Date.now() - notifCache.t > 1000) notifCache = { t: Date.now(), c: notifComponent() };
         const drawer = !!(notifCache.c && notifCache.c.tableDrawer); // List Notifications terbuka
         const want = modal || drawer ? 'none' : '';
@@ -1424,8 +1450,9 @@
     };
     cekBucket();
     timers.push(setInterval(cekBucket, 30000));
+    setTimeout(prefetchAutoPilot, 4000);
     timers.push(setInterval(() => { if (snoozeListOpen) renderSnoozeList(); }, 1000));
-    timers.push(setInterval(() => { cards.forEach(fillCard); updateTitleBlink(); }, 1000)); // hitung mundur SLA
+    timers.push(setInterval(() => { cards.forEach(tickCard); updateTitleBlink(); }, 1000)); // hitung mundur SLA
     askNotifPermission();
   }
   // ================================================================
@@ -1438,7 +1465,7 @@
   observer.observe(document.body, { childList: true, subtree: true });
 
   // Tombol ✕: matikan semua fitur & bersihkan halaman. Klik bookmark lagi untuk mengaktifkan.
-  function shutdown() {
+  function shutdown(diam) {
     unwatchers.forEach((u) => { try { u(); } catch (e) { /* abaikan */ } });
     timers.forEach((t) => (t && t.stopRaf ? t.stopRaf() : clearInterval(t)));
     clearInterval(highlightTimer);
@@ -1449,9 +1476,9 @@
     const st = document.getElementById('aj-style'); if (st) st.remove();
     document.querySelectorAll('.auto-justifikasi-bar').forEach((e) => e.remove());
     delete window.__autoJustifikasi;
-    toast('Template Justifikasi dimatikan', '#475467');
+    if (diam !== true) toast('Template Justifikasi dimatikan', '#475467');
   }
   scanAll();
-  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, downloadRekap, _rekap: () => rekap, openVehicleList, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot }, version: VERSI };
+  window.__autoJustifikasi = { TEMPLATE, findEventName, showPopup, checkAlerts, openSettings, alertTypeList, shutdown, goToNotification, _cards: cards, _snoozed: snoozed, _sync: syncHandled, downloadRekap, _rekap: () => rekap, openVehicleList, _ap: { cocok: apCocok, sync: syncAutoPilot, load: loadAutoPilot, prefetch: prefetchAutoPilot, ada: () => !!apText }, version: VERSI };
   toast('✓ Template Justifikasi aktif (v' + VERSI + ')');
 })();

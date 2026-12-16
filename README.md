@@ -11,7 +11,7 @@ Tombol **✕** di sebelahnya mematikan semua fitur dan menghilangkannya dari hal
 2. Nama: `Template Justifikasi`. URL: salin **seluruh** isi `bookmarklet.txt`.
 3. Buka elnusagps.com / petrofingps.com, login, lalu klik bookmark itu sekali setiap kali halaman dibuka / di-refresh.
 
-Bookmark mengambil skrip terbaru langsung dari GitHub setiap diklik, jadi perubahan di repo langsung terpakai (langsung, tanpa jeda).
+Sejak v2.31 bookmark menyimpan salinan skrip di browser. Saat diklik, salinan itu langsung dijalankan (tanpa menunggu internet), lalu bookmark mengecek GitHub di belakang. Kalau ada versi baru, skrip lama dimatikan dan versi baru langsung dipakai. Pengguna bookmark lama cukup mengganti URL bookmark sekali dengan isi `bookmarklet.txt` yang baru; bookmark lama tetap jalan, hanya tanpa salinan tersimpan.
 
 ## Pasang lewat Tampermonkey (aktif otomatis, update otomatis)
 Buka https://raw.githubusercontent.com/alvin-puang/auto-justifikasi-gps/main/auto-justifikasi.user.js dengan Tampermonkey terpasang, lalu klik Install.
@@ -108,3 +108,9 @@ Di bawah nama alert tampil bucket kendaraan dari Vehicle List GPS (mis. Muatan /
 
 - Saat bookmark diklik (mis. setelah refresh atau ganti shift), event yang **masih Open dan belum ditangani** sejak awal shift berjalan (minimal 60 menit ke belakang) langsung dimunculkan. Event yang sudah CLOSED / sudah ada hasil audit tidak dimunculkan.
 - Kendaraan + event yang sama muncul **3x dalam 15 menit** ditandai "🔁 3x/15m", garis kuning di kartu, dan baris "BERULANG …", disertai bunyi ganda. Ubah `ULANG_JUMLAH` / `ULANG_MENIT` di PENGATURAN bila perlu.
+
+## v2.31: lebih cepat
+- Buka Vehicle List lebih cepat: jeda tunggu dipangkas (cek setiap 40 ms, tidak ada lagi jeda tetap 0,5–0,6 detik).
+- CCTV Auto Pilot diunduh di belakang 4 detik setelah aktif, jadi saat Tindak lanjuti event ADAS panelnya langsung muncul.
+- Bookmark langsung aktif dari salinan tersimpan, lalu cek versi terbaru di belakang (ganti bookmark sekali, lihat di atas).
+- Timer SLA hanya mengganti angka setiap detik, kartu tidak digambar ulang, sehingga halaman lebih ringan saat banyak pop-up.
