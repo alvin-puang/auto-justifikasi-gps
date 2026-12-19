@@ -186,7 +186,7 @@ bWA.onclick=async()=>{
  let t=`*Cek Power Cut* ${dFrom.value.replace('T',' ')} s/d ${dTo.value.replace('T',' ')}\nTRUE: ${cnt('TRUE')} | CEK: ${cnt('CEK')} | TUNGGU: ${cnt('TUNGGU')} | FALSE: ${cnt('FALSE')}\n`;
  hot.forEach((g,i)=>{t+=`\n${i+1}. *${g.plate}* - ${g.res.v}\n   ${hhmm(g.t0)}${g.n>1?' ('+g.n+'x)':''} - ${g.res.poi?g.res.poi.name:g.addr.split(',').slice(0,2).join(',')}\n   ${g.res.R.join('; ')}`;});
  if(!hot.length)t+='\nTidak ada power cut yang perlu dicek.';
- try{await navigator.clipboard.writeText(t);bWA.textContent='✔ Tersalin';}catch(e){prompt('Salin teks ini:',t);}
+ try{await navigator.clipboard.writeText(t);bWA.textContent='✔ Tersalin';}catch(e){const ta=el('textarea','width:100%;height:160px;font-size:12px');ta.value=t;body.prepend(ta);ta.select();try{document.execCommand('copy');bWA.textContent='✔ Tersalin';}catch(x){bWA.textContent='Salin manual ↓';}}
  setTimeout(()=>bWA.textContent='📋 Salin WA',2000);
 };
 bXL.onclick=()=>{
