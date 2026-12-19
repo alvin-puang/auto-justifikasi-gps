@@ -113,3 +113,16 @@ Di bawah nama alert tampil bucket kendaraan dari Vehicle List GPS (mis. Muatan /
 - Buka Vehicle List lebih cepat: jeda tunggu dipangkas (cek setiap 40 ms, tidak ada lagi jeda tetap 0,5–0,6 detik).
 - CCTV Auto Pilot diunduh di belakang 4 detik setelah aktif, jadi saat Tindak lanjuti event ADAS panelnya langsung muncul.
 - Timer SLA hanya mengganti angka setiap detik, kartu tidak digambar ulang, sehingga halaman lebih ringan saat banyak pop-up.
+
+## Cek Power Cut Alarm (bookmark terpisah)
+
+Menandai setiap alarm **Power Cut** terbaru (dari 500 notifikasi terakhir) sebagai TRUE / FALSE berdasarkan data Track Replay kendaraan. Hanya membaca data, tidak mengisi atau menyimpan apa pun.
+
+Pasang: buat bookmark baru, nama `Cek Power Cut`, URL = seluruh isi `bookmarklet-powercut.txt`. Klik di elnusagps.com setelah login. Skrip `powercut-check.js` diambil langsung dari GitHub setiap diklik.
+
+- **TRUE**: posisi bergeser ≥ 500 m atau kecepatan ≥ 10 km/j selama power terputus.
+- **FALSE**: kendaraan diam sampai power kembali, atau masih diam sampai sekarang.
+- **TUNGGU**: alarm < 15 menit lalu, belum ada data lanjutan.
+- **CEK**: tidak ada data sama sekali setelah power putus, cek manual.
+
+Batas angka bisa diubah di baris `const LIMIT=500,WIN_H=3,MOVE_M=500,SPD=10,GAP_MIN=15;` di `powercut-check.js`.
