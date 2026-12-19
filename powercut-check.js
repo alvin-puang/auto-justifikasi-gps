@@ -68,19 +68,18 @@ try{const j=await getJ('https://go-seen.elnusagps.com/backend/seen/poi/general_p
 }catch(e){}
 
 // ---------- analisa ----------
-async function analyse(g){
- const t0=g.t0,t1=g.t1,now=nowL();
- const end=new Date(Math.min(+t1+WIN_H*3600e3,+now));
- let d=[];try{d=(await getJ(`https://be-portal.elnusagps.com/backend/seen/tracking/track/${g.imei}?start=${encodeURIComponent(fmt(new Date(t0-10*60e3)))}&end=${encodeURIComponent(fmt(end))}`)).message.data||[];}catch(e){}
- d=d.map(p=>({t:P(p.time),lat:+p.lat,lon:+p.lon,s:+p.speed,acc:+p.acc})).sort((a,b)=>a.t-b.t);
- const bef=d.filter(p=>p.t<=t0),aft=d.filter(p=>p.t>t1);
- const base=bef[bef.length-1]||{lat:g.lat,lon:g.lon,s:g.speed,acc:null,t:t0};
- let rest=null;for(let i=0;i<aft.length-1;i++){if(aft[i+1].t-aft[i].t<=90e3){rest=aft[i];break;}}
+// Tiap alarm dinilai sendiri (dari titik GPS setelah alarm itu sampai power kembali), lalu satu baris memakai hasil terburuk.
+const RANK={TRUE:0,CEK:1,TUNGGU:2,FALSE:3};
+function judge(it,d,now){
+ const t0=it.s,t1=it.e;
+ const bef=d.filter(p=>p.t<=t0),aft=d.filter(p=>p.t>t0&&p.t<=+t0+WIN_H*3600e3);
+ const base=bef[bef.length-1]||{lat:it.lat,lon:it.lon,s:it.speed,acc:null,t:t0};
+ let rest=null;for(let i=0;i<aft.length-1;i++){if(aft[i+1].t-aft[i].t<=90e3&&aft[i].t>=t1){rest=aft[i];break;}}
  const blind=rest?aft.filter(p=>p.t<=rest.t):aft;
  let maxM=0,maxS=0;for(const p of blind){maxM=Math.max(maxM,dist(base.lat,base.lon,p.lat,p.lon));maxS=Math.max(maxS,p.s);}
- const gapMin=Math.round(((rest?rest.t:now)-t1)/60e3);
- const silentMin=Math.round((now-(d.length?d[d.length-1].t:t1))/60e3);
- const spd=Math.max(g.speed||0,base.s||0);
+ const gapMin=Math.round(((rest?rest.t:now)-t0)/60e3);
+ const last=d.length?d[d.length-1].t:t0;const silentMin=Math.round((now-(last>t0?last:t0))/60e3);
+ const spd=Math.max(it.speed||0,base.s||0);
  const poi=poiAt(base.lat,base.lon);
  const R=[];let v;
  if(spd>=SPD)R.push(`kecepatan ${spd} km/j saat putus`);
@@ -94,9 +93,19 @@ async function analyse(g){
  else{v='FALSE';R.push(gapMin<=2?`power kembali dalam ${gapMin} mnt (kedip)`:`power kembali setelah ${gapMin} mnt, posisi sama (geser ${Math.round(maxM)} m)`);}
  if(base.acc===0)R.push('mesin OFF');if(base.acc===1&&!/CEK|TUNGGU/.test(v))R.push('mesin ON');
  if(poi&&!R.join().includes(poi.name))R.push(`di ${poi.name}`);
- // hasil final (tidak perlu dicek ulang): TRUE, atau power sudah kembali, atau window 3 jam sudah lewat
- const final=v==='TRUE'||!!rest||(+now-+t1>WIN_H*3600e3);
- return{v,R,final,poi,end:rest?rest.t:end};
+ const final=v==='TRUE'||!!rest||(+now-+t0>WIN_H*3600e3);
+ return{v,R,final,poi,end:rest?rest.t:new Date(Math.min(+t0+WIN_H*3600e3,+now)),at:t0};
+}
+async function analyse(g){
+ const now=nowL();
+ const end=new Date(Math.min(+g.t1+WIN_H*3600e3,+now));
+ let d=[];try{d=(await getJ(`https://be-portal.elnusagps.com/backend/seen/tracking/track/${g.imei}?start=${encodeURIComponent(fmt(new Date(g.t0-10*60e3)))}&end=${encodeURIComponent(fmt(end))}`)).message.data||[];}catch(e){}
+ d=d.map(p=>({t:P(p.time),lat:+p.lat,lon:+p.lon,s:+p.speed,acc:+p.acc})).sort((a,b)=>a.t-b.t);
+ const rs=g.items.map(it=>judge(it,d,now));
+ const w=rs.slice().sort((a,b)=>RANK[a.v]-RANK[b.v])[0];
+ const r={v:w.v,R:w.R.slice(),final:rs.every(x=>x.final),poi:w.poi||rs.find(x=>x.poi)&&rs.find(x=>x.poi).poi,end:new Date(Math.max(...rs.map(x=>+x.end))),at:w.at};
+ if(rs.length>1){const c={};rs.forEach(x=>c[x.v]=(c[x.v]||0)+1);r.R[0]=`alarm ${hhmm(w.at).slice(6)}: `+r.R[0];if(Object.keys(c).length>1)r.R.push('semua alarm: '+Object.entries(c).map(([k,n])=>n+' '+k).join(', '));}
+ return r;
 }
 
 // ---------- ambil alarm ----------
@@ -118,8 +127,8 @@ function group(al){
   const list=by[imei].map(a=>({a,s:P(a.start_alert||a.time),e:P(a.end_alert||a.start_alert||a.time)})).sort((x,y)=>x.s-y.s);
   let cur=null;
   for(const it of list){
-   if(cur&&it.s-cur.t1<=GROUP_MIN*60e3){cur.n++;if(it.e>cur.t1)cur.t1=it.e;cur.ids.push(it.a.id);continue;}
-   const a=it.a;cur={imei,plate:((a.gps&&a.gps.plate)||a.plate||imei).replace(/ - GPS$/,''),t0:it.s,t1:it.e,n:1,ids:[a.id],lat:+a.lat,lon:+a.lon,speed:+a.speed||0,addr:a.address||'',text:a.alert_text||a.alert_code||''};gs.push(cur);
+   if(cur&&it.s-cur.t1<=GROUP_MIN*60e3){cur.n++;if(it.e>cur.t1)cur.t1=it.e;cur.ids.push(it.a.id);cur.items.push({s:it.s,e:it.e,lat:+it.a.lat,lon:+it.a.lon,speed:+it.a.speed||0});continue;}
+   const a=it.a;cur={imei,plate:((a.gps&&a.gps.plate)||a.plate||imei).replace(/ - GPS$/,''),t0:it.s,t1:it.e,n:1,ids:[a.id],lat:+a.lat,lon:+a.lon,speed:+a.speed||0,addr:a.address||'',text:a.alert_text||a.alert_code||'',items:[{s:it.s,e:it.e,lat:+a.lat,lon:+a.lon,speed:+a.speed||0}]};gs.push(cur);
   }
  }
  gs.forEach(g=>g.key=g.imei+'|'+fmt(g.t0));
@@ -129,7 +138,7 @@ function group(al){
 // ---------- replay ke jam kejadian ----------
 function openReplay(g){
  const w=window.open(`/v3/track-replay/${g.imei}`,'_blank');if(!w)return;
- const s=toInp(new Date(+g.t0-15*60e3)).replace('T',' '),e=toInp(new Date(Math.max(+g.t1+60*60e3,+(g.res&&g.res.end||0)+10*60e3))).replace('T',' ');
+ const at=(g.res&&g.res.at)||g.t0;const s=toInp(new Date(+at-15*60e3)).replace('T',' '),e=toInp(new Date(Math.max(+at+60*60e3,+(g.res&&g.res.end||0)+10*60e3))).replace('T',' ');
  let n=0;const iv=setInterval(()=>{n++;if(n>60){clearInterval(iv);return;}
   try{for(const x of w.document.querySelectorAll('*')){const v=x.__vue__;if(v&&typeof v.getTrack==='function'&&v.input){clearInterval(iv);setTimeout(()=>{v.input.start=s;v.input.end=e;v.getTrack();},800);return;}}}catch(err){}
  },500);
