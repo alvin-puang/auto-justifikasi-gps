@@ -116,13 +116,25 @@ Di bawah nama alert tampil bucket kendaraan dari Vehicle List GPS (mis. Muatan /
 
 ## Cek Power Cut Alarm (bookmark terpisah)
 
-Menandai setiap alarm **Power Cut** terbaru (dari 500 notifikasi terakhir) sebagai TRUE / FALSE berdasarkan data Track Replay kendaraan. Hanya membaca data, tidak mengisi atau menyimpan apa pun.
+Menandai setiap alarm **Power Cut** sebagai TRUE / FALSE berdasarkan data Track Replay kendaraan. Hanya membaca data, tidak mengisi atau menyimpan apa pun di sistem.
 
 Pasang: buat bookmark baru, nama `Cek Power Cut`, URL = seluruh isi `bookmarklet-powercut.txt`. Klik di elnusagps.com setelah login. Skrip `powercut-check.js` diambil langsung dari GitHub setiap diklik.
 
+### Hasil
 - **TRUE**: posisi bergeser ≥ 500 m atau kecepatan ≥ 10 km/j selama power terputus.
-- **FALSE**: kendaraan diam sampai power kembali, atau masih diam sampai sekarang.
+- **FALSE**: kendaraan diam sampai power kembali, masih diam sampai sekarang, atau ada di depot/garasi.
 - **TUNGGU**: alarm < 15 menit lalu, belum ada data lanjutan.
-- **CEK**: tidak ada data sama sekali setelah power putus, cek manual.
+- **CEK**: tidak ada data sama sekali setelah power putus (di luar depot), cek manual.
 
-Batas angka bisa diubah di baris `const LIMIT=500,WIN_H=3,MOVE_M=500,SPD=10,GAP_MIN=15;` di `powercut-check.js`.
+Setiap alarm dinilai sendiri. Alarm truk yang sama dalam 30 menit digabung jadi satu baris (kolom **Jml**) dan baris itu memakai hasil terburuk.
+
+### Fitur
+- **Rentang tanggal**: kolom *Dari* / *s/d*, atau centang *sekarang*. Default hari ini 00:00 sampai sekarang. Data dari Alert History (tidak terbatas notifikasi terakhir).
+- **Cek otomatis** tiap 3 menit. Kalau muncul TRUE / CEK baru: bar merah di panel, bunyi notifikasi, judul tab diberi ⚠, dan notifikasi Chrome (kalau diizinkan). Alarm yang sudah ada saat bookmark diklik tidak dimunculkan.
+- **Replay**: membuka Track Replay kendaraan itu langsung di jam kejadian (15 menit sebelum sampai ±1 jam sesudah). Kalau jamnya belum terisi, klik bookmark sekali lagi di halaman Track Replay itu.
+- **Lokasi depot/garasi** ditandai dari data POI.
+- **📋 Salin WA**: ringkasan TRUE dan CEK siap ditempel ke WhatsApp.
+- **⬇ Excel**: unduh semua hasil sebagai CSV.
+- **Sembunyikan FALSE**, panel bisa digeser (seret judul) dan diubah ukurannya (pojok kanan bawah).
+
+Angka-angka di atas bisa diubah di bagian `PENGATURAN` di awal `powercut-check.js`.

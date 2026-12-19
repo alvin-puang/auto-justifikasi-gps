@@ -192,7 +192,7 @@ bWA.onclick=async()=>{
 bXL.onclick=()=>{
  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
  const lines=[['Hasil','Plat','IMEI','Mulai','Selesai','Jumlah alarm','Lokasi','Alamat','Alasan'].map(q).join(',')];
- GROUPS.forEach(g=>lines.push([g.res?g.res.v:'',g.plate,"'"+g.imei,fmt(g.t0),fmt(g.t1),g.n,g.res&&g.res.poi?g.res.poi.name:'',g.addr,g.res?g.res.R.join('; '):''].map(q).join(',')));
+ GROUPS.forEach(g=>lines.push([g.res?g.res.v:'',g.plate,'="'+g.imei+'"',fmt(g.t0),fmt(g.t1),g.n,g.res&&g.res.poi?g.res.poi.name:'',g.addr,g.res?g.res.R.join('; '):''].map(q).join(',')));
  const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv'}));a.download=`power-cut_${dFrom.value.slice(0,10)}_${dTo.value.slice(0,10)}.csv`;document.body.append(a);a.click();a.remove();
 };
 
