@@ -136,12 +136,15 @@ function group(al){
 }
 
 // ---------- replay ke jam kejadian ----------
+const applyReplay=(win,s,e,tries)=>{let n=0;const iv=setInterval(()=>{n++;if(n>tries){clearInterval(iv);return;}
+  try{for(const x of win.document.querySelectorAll('*')){const v=x.__vue__;if(v&&typeof v.getTrack==='function'&&v.input){clearInterval(iv);setTimeout(()=>{v.input.start=s;v.input.end=e;v.getTrack();},800);return;}}}catch(err){}
+ },500);};
+// cadangan: kalau tab baru tidak bisa diatur dari sini, klik bookmark lagi di halaman Track Replay itu
+{const m=location.pathname.match(/track-replay\/(\d+)/);try{const r=JSON.parse(localStorage['pcChk.replay']||'null');if(m&&r&&r.imei===m[1]&&Date.now()-r.ts<10*60e3){applyReplay(window,r.s,r.e,40);localStorage.removeItem('pcChk.replay');}}catch(e){}}
 function openReplay(g){
- const w=window.open(`/v3/track-replay/${g.imei}`,'_blank');if(!w)return;
  const at=(g.res&&g.res.at)||g.t0;const s=toInp(new Date(+at-15*60e3)).replace('T',' '),e=toInp(new Date(Math.max(+at+60*60e3,+(g.res&&g.res.end||0)+10*60e3))).replace('T',' ');
- let n=0;const iv=setInterval(()=>{n++;if(n>60){clearInterval(iv);return;}
-  try{for(const x of w.document.querySelectorAll('*')){const v=x.__vue__;if(v&&typeof v.getTrack==='function'&&v.input){clearInterval(iv);setTimeout(()=>{v.input.start=s;v.input.end=e;v.getTrack();},800);return;}}}catch(err){}
- },500);
+ localStorage['pcChk.replay']=JSON.stringify({imei:g.imei,s,e,ts:Date.now()});
+ const w=window.open(`/v3/track-replay/${g.imei}`,'_blank');if(w&&w!==window)applyReplay(w,s,e,60);
 }
 
 // ---------- tampilan ----------
