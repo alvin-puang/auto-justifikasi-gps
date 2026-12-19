@@ -6,10 +6,16 @@ const tok=localStorage.tokenPortal;if(!tok||!/elnusagps\.com/.test(location.host
 const H={headers:{Authorization:'Bearer '+tok}};
 const LIMIT=500,WIN_H=3,MOVE_M=500,SPD=10,GAP_MIN=15;
 const box=document.createElement('div');box.id=ID;
-box.style.cssText='position:fixed;top:60px;right:20px;width:760px;max-height:80vh;overflow:auto;z-index:999999;background:#fff;border:2px solid #0b3a8c;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.3);font:13px Arial,sans-serif;color:#222;padding:10px';
-const head=document.createElement('div');head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px';
+box.style.cssText='position:fixed;top:60px;left:'+Math.max(10,innerWidth-790)+'px;width:760px;height:70vh;min-width:320px;min-height:150px;resize:both;overflow:auto;box-sizing:border-box;z-index:999999;background:#fff;border:2px solid #0b3a8c;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.3);font:13px Arial,sans-serif;color:#222;padding:10px';
+const head=document.createElement('div');head.style.cssText='display:flex;justify-content:space-between;align-items:center;margin:-10px -10px 6px;padding:8px 10px;background:#eef2fa;cursor:move;user-select:none;position:sticky;top:-10px;z-index:1';head.title='Geser panel dengan menyeret bagian ini. Ubah ukuran dari pojok kanan bawah.';
 const ttl=document.createElement('b');ttl.textContent='Cek Power Cut Alarm';const x=document.createElement('button');x.textContent='✕';x.onclick=()=>box.remove();
-head.append(ttl,x);const st=document.createElement('div');st.textContent='Mengambil data...';box.append(head,st);document.body.append(box);
+head.append(ttl,x);
+const KEY='pcChk.pos';try{const g=JSON.parse(localStorage[KEY]||'null');if(g){box.style.left=Math.min(Math.max(0,g.l),innerWidth-100)+'px';box.style.top=Math.min(Math.max(0,g.t),innerHeight-50)+'px';box.style.width=g.w+'px';box.style.height=g.h+'px';}}catch(e){}
+const save=()=>{const r=box.getBoundingClientRect();localStorage[KEY]=JSON.stringify({l:r.left,t:r.top,w:r.width,h:r.height});};
+head.addEventListener('mousedown',ev=>{if(ev.target===x||ev.button!==0)return;ev.preventDefault();const r=box.getBoundingClientRect(),dx=ev.clientX-r.left,dy=ev.clientY-r.top;
+const mv=e=>{box.style.left=Math.min(Math.max(0,e.clientX-dx),innerWidth-60)+'px';box.style.top=Math.min(Math.max(0,e.clientY-dy),innerHeight-30)+'px';};
+const up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up);save();};addEventListener('mousemove',mv);addEventListener('mouseup',up);});
+box.addEventListener('mouseup',save);const st=document.createElement('div');st.textContent='Mengambil data...';box.append(head,st);document.body.append(box);
 const p2=n=>String(n).padStart(2,'0');
 const fmt=d=>`${d.getUTCFullYear()}-${p2(d.getUTCMonth()+1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`;
 const P=s=>new Date(s.replace(' ','T')+'Z');
